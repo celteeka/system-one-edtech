@@ -1,0 +1,223 @@
+"""CLI: run tasks for each (model, item) and write results.jsonl + manifest.json.
+
+Usage:
+    uv run python -m src.run --models clef,clef-flash,clairic,clairic-flash,glm \
+        --data data/smoke.jsonl --run-id smoke --max-calls 30
+
+To resume a crashed run without re-spending calls:
+    uv run python -m src.run --append --models clairic,glm --run-id smoke \
+        --max-calls 17 --calls-already 13
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import subprocess
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+from src.client import APIError, BudgetExceeded, WorkersAIClient
+from src.config import load_env, require_env
+from src.dataset import load_items, tasks_for_item
+from src.models import build_registry
+from src.models.base import TaskResult
+
+DEFAULT_MODELS = "clef,clef-flash,clairic,clairic-flash,glm"
+_GOLD_FIELD = {"route": "gold_route", "extract": "gold_value", "grade": "gold_grade"}
+
+
+def git_commit() -> str:
+    try:
+        return subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+    except (subprocess.CalledProcessError, OSError):
+        return "unknown"
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(prog="src.run", description=__doc__)
+    parser.add_argument(
+        "--models",
+        default=DEFAULT_MODELS,
+        help="comma-separated adapter names (default: the five smoke models)",
+    )
+    parser.add_argument("--data", default="data/smoke.jsonl")
+    parser.add_argument(
+        "--out",
+        default=None,
+        help="results folder; default results/<run-id>",
+    )
+    parser.add_argument("--run-id", default=None)
+    parser.add_argument(
+        "--max-calls",
+        type=int,
+        default=50,
+        help="hard budget guard: stop this invocation at this many API calls",
+    )
+    parser.add_argument(
+        "--append",
+        action="store_true",
+        help="append to an existing results folder, skipping (model, item) pairs already complete",
+    )
+    parser.add_argument(
+        "--calls-already",
+        type=int,
+        default=0,
+        help="API calls already spent on this run before a crash; added to the manifest total",
+    )
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(argv)
+    load_env()
+    account_id = require_env("CLOUDFLARE_ACCOUNT_ID")
+    api_token = require_env("CLOUDFLARE_API_TOKEN")
+
+    run_id = args.run_id or datetime.now(timezone.utc).strftime("run-%Y%m%d-%H%M%S")
+    out_dir = Path(args.out) if args.out else Path("results") / run_id
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    items = load_items(args.data)
+    client = WorkersAIClient(account_id, api_token, max_calls=args.max_calls)
+    registry = build_registry(client)
+
+    model_names = [name.strip() for name in args.models.split(",") if name.strip()]
+    unknown = [name for name in model_names if name not in registry]
+    if unknown:
+        print(
+            f"Unknown models: {unknown}; available: {sorted(registry)}",
+            file=sys.stderr,
+        )
+        return 2
+
+    results_path = out_dir / "results.jsonl"
+    existing_rows: list[dict] = []
+    if args.append and results_path.exists():
+        existing_rows = [
+            json.loads(line)
+            for line in results_path.read_text(encoding="utf-8").splitlines()
+            if line.strip()
+        ]
+    completed: dict[tuple[str, str], set[str]] = {}
+    for row in existing_rows:
+        completed.setdefault((row["model"], row["item_id"]), set()).add(row["task"])
+
+    rows_written = 0
+    stopped_early = False
+    observed_models: dict[str, str] = {}
+
+    with results_path.open("a" if args.append else "w", encoding="utf-8") as out:
+        for model_name in model_names:
+            adapter = registry[model_name]
+            print(f"== {model_name} ({adapter.model_id})")
+            for item in items:
+                done = completed.get((model_name, item.id), set())
+                tasks = [
+                    task
+                    for task in tasks_for_item(item)
+                    if adapter.supports(task) and task not in done
+                ]
+                if not tasks:
+                    print(f"  {item.id} [skip: already complete]")
+                    continue
+                try:
+                    results = adapter.evaluate(item, tasks)
+                except BudgetExceeded:
+                    print(
+                        f"BUDGET: stopping before {model_name}/{item.id} "
+                        f"({client.calls_made} calls made)"
+                    )
+                    stopped_early = True
+                    break
+                except APIError as exc:
+                    results = {
+                        task: TaskResult(
+                            model=adapter.name,
+                            model_id=adapter.model_id,
+                            task=task,
+                            item_id=item.id,
+                            error=f"api_error: {str(exc)[:200]}",
+                        )
+                        for task in tasks
+                    }
+                for task in tasks:
+                    result = results[task]
+                    if model_name not in observed_models:
+                        raw_model = result.raw.get("model") if isinstance(result.raw, dict) else None
+                        if raw_model:
+                            observed_models[model_name] = str(raw_model)
+                    row = {
+                        "run_id": run_id,
+                        "model": result.model,
+                        "model_id": result.model_id,
+                        "task": task,
+                        "item_id": item.id,
+                        "question_kind": item.question_kind,
+                        "tags": list(item.tags),
+                        "gold": getattr(item, _GOLD_FIELD[task]),
+                        "prediction": result.prediction,
+                        "probabilities": result.probabilities,
+                        "latency_ms": result.latency_ms,
+                        "usage": result.usage,
+                        "error": result.error,
+                        "extras": result.extras,
+                        "attempts": result.attempts,
+                        "raw": result.raw,
+                    }
+                    out.write(json.dumps(row, ensure_ascii=False) + "\n")
+                    rows_written += 1
+                status = (
+                    "ok"
+                    if all(not results[task].error for task in tasks)
+                    else "ERROR"
+                )
+                print(f"  {item.id} [{','.join(tasks)}] {status}")
+            if stopped_early:
+                break
+
+    all_models: dict[str, dict] = {}
+    for row in existing_rows:
+        all_models[row["model"]] = {
+            "name": row["model"],
+            "model_id": row["model_id"],
+            "observed_model": (row.get("raw") or {}).get("model"),
+        }
+    for name in model_names:
+        entry = all_models.setdefault(
+            name,
+            {"name": name, "model_id": registry[name].model_id, "observed_model": None},
+        )
+        if observed_models.get(name):
+            entry["observed_model"] = observed_models[name]
+
+    manifest = {
+        "run_id": run_id,
+        "date": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "git_commit": git_commit(),
+        "models": list(all_models.values()),
+        "data_file": Path(args.data).name,
+        "item_count": len(items),
+        "max_calls": args.calls_already + args.max_calls,
+        "calls_made": args.calls_already + client.calls_made,
+        "rows_written": len(existing_rows) + rows_written,
+        "stopped_early": stopped_early,
+    }
+    (out_dir / "manifest.json").write_text(
+        json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
+    client.close()
+    print(f"Wrote {rows_written} rows, {client.calls_made} API calls -> {out_dir}")
+    if stopped_early:
+        print("WARNING: run stopped early at the --max-calls budget; results are partial.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

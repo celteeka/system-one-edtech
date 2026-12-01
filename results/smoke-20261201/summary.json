@@ -1,0 +1,109 @@
+{
+  "results_dir": "results/smoke-20261201",
+  "run_id": "smoke-20261201",
+  "date": "2026-12-01T22:15:03+00:00",
+  "git_commit": "e3d9d1f5e59fd15894aa98f82a946fcdc10b8885",
+  "calls_made": 23,
+  "stopped_early": false,
+  "metrics": {
+    "clairic/extract": {
+      "n": 2,
+      "exact_match": 1.0,
+      "normalized_match": 1.0,
+      "latency_p50_ms": 1017.07612500104,
+      "latency_p95_ms": 1320.1834503004648,
+      "parse_failure_rate": 0.0,
+      "error_rate": 0.0
+    },
+    "clairic-flash/extract": {
+      "n": 2,
+      "exact_match": 1.0,
+      "normalized_match": 1.0,
+      "latency_p50_ms": 599.4620415003737,
+      "latency_p95_ms": 669.3064663500991,
+      "parse_failure_rate": 0.0,
+      "error_rate": 0.0
+    },
+    "clef/grade": {
+      "n": 4,
+      "accuracy": 1.0,
+      "macro_f1": 1.0,
+      "brier": 0.023330120000000003,
+      "ece_10_bins": 0.10594999999999999,
+      "n_with_probabilities": 4,
+      "latency_p50_ms": 393.965979499626,
+      "latency_p95_ms": 464.12835184455616,
+      "parse_failure_rate": 0.0,
+      "error_rate": 0.0
+    },
+    "clef/route": {
+      "n": 6,
+      "accuracy": 1.0,
+      "macro_f1": 1.0,
+      "brier": 0.0013221300000000001,
+      "ece_10_bins": 0.02946666666666664,
+      "n_with_probabilities": 6,
+      "latency_p50_ms": 406.82712550187716,
+      "latency_p95_ms": 4402.22239549621,
+      "parse_failure_rate": 0.0,
+      "error_rate": 0.0
+    },
+    "clef-flash/grade": {
+      "n": 4,
+      "accuracy": 1.0,
+      "macro_f1": 1.0,
+      "brier": 0.10376002500000002,
+      "ece_10_bins": 0.22872500000000007,
+      "n_with_probabilities": 4,
+      "latency_p50_ms": 248.1017085046915,
+      "latency_p95_ms": 280.395850099012,
+      "parse_failure_rate": 0.0,
+      "error_rate": 0.0
+    },
+    "clef-flash/route": {
+      "n": 6,
+      "accuracy": 1.0,
+      "macro_f1": 1.0,
+      "brier": 0.003918903333333337,
+      "ece_10_bins": 0.05071666666666663,
+      "n_with_probabilities": 6,
+      "latency_p50_ms": 255.27810450148536,
+      "latency_p95_ms": 332.53165625319525,
+      "parse_failure_rate": 0.0,
+      "error_rate": 0.0
+    },
+    "glm/extract": {
+      "n": 2,
+      "exact_match": 0.0,
+      "normalized_match": 0.0,
+      "latency_p50_ms": NaN,
+      "latency_p95_ms": NaN,
+      "parse_failure_rate": 0.0,
+      "error_rate": 1.0
+    },
+    "glm/grade": {
+      "n": 4,
+      "accuracy": 0.0,
+      "macro_f1": 0.0,
+      "brier": null,
+      "ece_10_bins": null,
+      "n_with_probabilities": 0,
+      "latency_p50_ms": NaN,
+      "latency_p95_ms": NaN,
+      "parse_failure_rate": 0.0,
+      "error_rate": 1.0
+    },
+    "glm/route": {
+      "n": 6,
+      "accuracy": 0.0,
+      "macro_f1": 0.0,
+      "brier": null,
+      "ece_10_bins": null,
+      "n_with_probabilities": 0,
+      "latency_p50_ms": NaN,
+      "latency_p95_ms": NaN,
+      "parse_failure_rate": 0.0,
+      "error_rate": 1.0
+    }
+  }
+}
