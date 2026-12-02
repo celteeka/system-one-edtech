@@ -24,17 +24,23 @@ from src.client import (
 )
 from src.dataset import Item, load_items, tasks_for_item
 from src.metrics import (
+    DEFAULT_HYBRID_SPECS,
     accuracy,
     classification_metrics,
     expected_calibration_error,
+    flip_rates,
+    hybrid_rows,
     macro_f1,
     multiclass_brier,
     normalize_text,
     parse_failure_rate,
+    parse_hybrid_spec,
     percentile,
     pipeline_metrics,
+    rescore_rows,
     values_match,
 )
+from src.models.clairic import ClairicAdapter, normalize_zip_message
 from src.models.clef import ClefAdapter
 from src.models.glm import (
     FIREWORKS_MODEL_ID,
@@ -43,6 +49,7 @@ from src.models.glm import (
     label_probabilities_from_logprobs,
     parse_json_object,
 )
+from src.run import select_items
 from src.tasks import LABELS, ROUTE_PRECEDENCE
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -116,9 +123,10 @@ def test_tasks_for_item():
     survey = make_item(
         question_kind="survey", expected_pattern=None, gold_grade=None, gold_value="Ben"
     )
-    survey_no_value = make_item(
+    previous_zip = make_item(
         question_kind="survey", expected_pattern=None, gold_grade=None, gold_value=None,
-        learner_message="My name is Ben", tags=("previous_question",),
+        gold_route="off_topic", learner_message="My name is Ben",
+        tags=("previous_question",),
     )
     lesson_graded = make_item()
     lesson_mixed_graded = make_item(
@@ -127,7 +135,7 @@ def test_tasks_for_item():
     )
     lesson_ungraded = make_item(gold_route="needs_help", gold_grade=None)
     assert tasks_for_item(survey) == ["route", "has_answer", "extract"]
-    assert tasks_for_item(survey_no_value) == ["route", "has_answer"]  # no gold value -> no extract
+    assert tasks_for_item(previous_zip) == ["route", "has_answer"]  # no gold value -> no extract
     assert tasks_for_item(lesson_graded) == ["route", "has_answer", "grade"]
     assert tasks_for_item(lesson_mixed_graded) == ["route", "has_answer", "grade"]
     assert tasks_for_item(lesson_ungraded) == ["route", "has_answer"]
@@ -144,12 +152,13 @@ def test_has_answer_gold_derivation():
     )
     assert make_item(gold_route="needs_help", gold_grade=None).has_answer_gold == "no"
     assert make_item(gold_route="off_topic", gold_grade=None).has_answer_gold == "no"
-    # previous_question turns are answered by route: yes for routing consistency
+    # previous_question turns are off_topic now: no answer to THIS question
     previous = make_item(
         question_kind="survey", expected_pattern=None, gold_grade=None, gold_value=None,
-        learner_message="My name is Ben",
+        gold_route="off_topic", learner_message="My name is Ben",
+        tags=("previous_question",),
     )
-    assert previous.has_answer_gold == "yes"
+    assert previous.has_answer_gold == "no"
 
 
 def test_load_items_validates(tmp_path):
@@ -463,6 +472,281 @@ def test_label_probabilities_from_logprobs():
     assert label_probabilities_from_logprobs([], LABELS["route"]) is None
 
 
+# --- rescore (re-derive gold from the current dataset) ---------------------
+
+
+def _rescore_items() -> dict:
+    """A tiny 'dataset' as Item objects: previous_question relabelled to
+    off_topic between the recorded run and the current data."""
+    return {
+        "prev": make_item(
+            id="prev",
+            question_kind="survey", expected_pattern=None, gold_grade=None,
+            gold_value=None, gold_route="off_topic",
+            bot_question="What's your zip code?", learner_message="My name is Ben",
+        ),
+        "ok": make_item(id="ok"),
+    }
+
+
+def test_rescore_rows_relabels_and_drops():
+    items = _rescore_items()
+    rows = [
+        # old run recorded 'prev' as answered; current gold is off_topic
+        make_row(item_id="prev", task="route", gold="answered", pred="off_topic"),
+        # old run graded a lesson answer that is now ungraded -> dropped
+        make_row(item_id="prev", task="grade", gold="wrong_structure", pred="wrong_structure"),
+        # extract row whose gold became null -> dropped
+        make_row(item_id="prev", task="extract", gold="Ben", pred="Ben"),
+        # unchanged row
+        make_row(item_id="ok", task="route", gold="answered", pred="answered"),
+        # item not in the dataset: kept as recorded
+        make_row(item_id="ghost", task="route", gold="answered", pred="answered"),
+    ]
+    rescored, stats = rescore_rows(rows, items)
+    by_key = {(r["item_id"], r["task"]): r for r in rescored}
+    assert by_key[("prev", "route")]["gold"] == "off_topic"
+    assert ("prev", "grade") not in by_key
+    assert ("prev", "extract") not in by_key
+    assert by_key[("ok", "route")]["gold"] == "answered"
+    assert by_key[("ghost", "route")]["gold"] == "answered"
+    assert stats["relabelled"] == 1
+    assert stats["dropped"] == 2
+    assert stats["unknown_items"] == 1
+    assert stats["rows_out"] == 3
+
+
+def test_rescore_rows_keeps_extract_when_gold_stays():
+    items = {"s": make_item(
+        id="s", question_kind="survey", expected_pattern=None, gold_grade=None,
+        gold_value="94402", gold_route="answered",
+        bot_question="What's your zip code?", learner_message="It's 94402",
+    )}
+    rows = [make_row(item_id="s", task="extract", gold="94402", pred="94402")]
+    rescored, stats = rescore_rows(rows, items)
+    assert stats["dropped"] == 0 and stats["relabelled"] == 0
+    assert rescored[0]["gold"] == "94402"
+
+
+# --- hybrid pipeline -------------------------------------------------------
+
+
+def test_parse_hybrid_spec():
+    spec = parse_hybrid_spec("route=clef,has_answer=clef,grade=glm,extract=clairic")
+    assert spec == {"route": "clef", "has_answer": "clef", "grade": "glm", "extract": "clairic"}
+    with pytest.raises(ValueError, match="task=model"):
+        parse_hybrid_spec("route clef")
+    with pytest.raises(ValueError, match="empty"):
+        parse_hybrid_spec("  ")
+
+
+def _hybrid_fixture_rows() -> list[dict]:
+    # clef: route + has_answer + grade; glm: route + grade + extract; clairic: extract
+    return [
+        make_row(model="clef", item_id="t1", task="route", gold="answered", pred="answered"),
+        make_row(model="clef", item_id="t1", task="has_answer", gold="yes", pred="yes"),
+        make_row(model="clef", item_id="t1", task="grade", gold="correct", pred="wrong_structure"),
+        make_row(model="glm", item_id="t1", task="route", gold="answered", pred="answered"),
+        make_row(model="glm", item_id="t1", task="has_answer", gold="yes", pred="yes"),
+        make_row(model="glm", item_id="t1", task="grade", gold="correct", pred="correct"),
+        make_row(model="clairic", item_id="t1", task="extract", gold="Ben", pred="Ben"),
+        # t2: survey item, extract needed
+        make_row(model="clef", item_id="t2", task="route", gold="answered", pred="answered"),
+        make_row(model="clef", item_id="t2", task="has_answer", gold="yes", pred="yes"),
+        make_row(model="glm", item_id="t2", task="extract", gold="94402", pred="94402"),
+        make_row(model="clairic", item_id="t2", task="extract", gold="94402", pred="94 402"),
+    ]
+
+
+def test_hybrid_pipeline_uses_named_models_per_step():
+    rows = _hybrid_fixture_rows()
+    spec = {"route": "clef", "has_answer": "clef", "grade": "glm", "extract": "clairic"}
+    virtual = hybrid_rows(rows, spec, "hybrid-x")
+    chosen = {(r["item_id"], r["task"]): r for r in virtual}
+    # grade comes from glm (correct), not clef (wrong)
+    assert chosen[("t1", "grade")]["source_model"] == "glm"
+    assert chosen[("t1", "grade")]["model"] == "hybrid-x"
+    assert chosen[("t1", "grade")]["prediction"] == "correct"
+    # extract comes from clairic: normalized match "94 402" == "94402"
+    assert chosen[("t2", "extract")]["source_model"] == "clairic"
+    pipeline = pipeline_metrics(virtual)
+    assert pipeline["n_turns"] == 2
+    assert pipeline["pipeline_accuracy"] == pytest.approx(1.0)
+
+
+def test_hybrid_pipeline_penalizes_missing_steps():
+    rows = _hybrid_fixture_rows()
+    # t1 has extract rows (from clairic) but the spec names glm, which never
+    # ran extract on t1 -> synthetic incorrect step sinks the turn
+    spec = {"route": "clef", "has_answer": "clef", "grade": "glm", "extract": "glm"}
+    virtual = hybrid_rows(rows, spec, "hybrid-y")
+    synthetic = [r for r in virtual if r["item_id"] == "t1" and r["task"] == "extract"]
+    assert len(synthetic) == 1
+    assert synthetic[0]["source_model"] == "glm"
+    assert synthetic[0]["error"].startswith("hybrid:")
+    assert synthetic[0]["prediction"] is None
+    pipeline = pipeline_metrics(virtual)
+    # t1 fails (missing extract step); t2's extract comes from glm and is correct
+    assert pipeline["n_turns"] == 2
+    assert pipeline["pipeline_accuracy"] == pytest.approx(0.5)
+
+    # a spec that leaves needed steps unnamed, and names models that did not
+    # run the route on t2: every turn fails
+    spec_bad = {"route": "glm", "has_answer": "glm", "extract": "clef"}
+    virtual_bad = hybrid_rows(rows, spec_bad, "hybrid-bad")
+    pipeline_bad = pipeline_metrics(virtual_bad)
+    assert pipeline_bad["pipeline_accuracy"] == pytest.approx(0.0)
+
+
+def test_default_hybrid_specs_parse():
+    for _name, spec_text in DEFAULT_HYBRID_SPECS:
+        parsed = parse_hybrid_spec(spec_text)
+        assert "route" in parsed and "grade" in parsed
+
+
+# --- flip rates (bundled vs separate) ---------------------------------------
+
+
+def test_flip_rates_between_bundled_and_separate():
+    rows = [
+        make_row(model="clef", item_id="i1", task="route", gold="answered", pred="answered"),
+        make_row(model="clef", item_id="i2", task="route", gold="answered", pred="answered"),
+        make_row(model="clef-bundled", item_id="i1", task="route", gold="answered", pred="answered"),
+        make_row(model="clef-bundled", item_id="i2", task="route", gold="answered", pred="confused"),
+        # a task only one variant ran is not compared
+        make_row(model="clef", item_id="i1", task="grade", gold="correct", pred="correct"),
+    ]
+    flips = flip_rates(rows)
+    assert flips == [
+        {"base": "clef", "bundled": "clef-bundled", "task": "route", "n": 2, "flip_rate": pytest.approx(0.5)}
+    ]
+    assert flip_rates([make_row(model="glm")]) == []
+
+
+# --- clairic-norm side-test variants ---------------------------------------
+
+
+def test_normalize_zip_message():
+    # spaced and dashed digit groups collapse
+    assert normalize_zip_message("94 402") == "94402"
+    assert normalize_zip_message("021 34") == "02134"
+    assert normalize_zip_message("94  402") == "94402"
+    assert normalize_zip_message("944-02") == "94402"
+    # English spelled digits, mixed case, "oh" as zero
+    assert normalize_zip_message("nine four four zero two") == "94402"
+    assert normalize_zip_message("seven eight seven oh one") == "78701"
+    assert normalize_zip_message("Nine Four Four Zero Two") == "94402"
+    # Spanish spelled digits
+    assert normalize_zip_message("nueve cuatro cero dos uno") == "94021"
+    # digits inside a sentence: only the digit-group separators collapse
+    assert normalize_zip_message("my zip is 94 402 i think") == "my zip is 94402 i think"
+    # words containing digit words are untouched
+    assert normalize_zip_message("someone won once") == "someone won once"
+    # names and non-zip text unchanged
+    assert normalize_zip_message("Call me Ben") == "Call me Ben"
+    assert normalize_zip_message("It's 94402") == "It's 94402"
+
+
+def _clairic_raw(value: str) -> dict:
+    return {
+        "model": "clairic-27b",
+        "answers": {"value": {"type": "text", "value": value, "confidence": 0.9}},
+        "truncated": False,
+        "usage": {"input_tokens": 20, "output_tokens": 4},
+    }
+
+
+def _zip_item(**overrides) -> Item:
+    data = dict(
+        id="z1",
+        question_kind="survey",
+        bot_question="What's your zip code?",
+        learner_message="It's 94 402",
+        gold_route="answered",
+        gold_value="94402",
+        language="en",
+        tags=("zip",),
+    )
+    data.update(overrides)
+    return Item(**data)
+
+
+def test_clairic_norm_preprocesses_only_zip_questions():
+    client = FakeClient(_clairic_raw("94402"))
+    adapter = ClairicAdapter("clairic-norm", client, normalize_zip=True)
+    result = adapter.extract(_zip_item())
+    model_id, payload = client.calls[0]
+    assert model_id == "@cf/cloudflare/clairic"  # -norm suffix stripped
+    assert payload["state"] == "It's 94402"  # "94 402" collapsed
+    assert result.prediction == "94402"
+    assert result.extras["preprocessed_message"] == "It's 94402"
+    assert adapter.settings["normalize_zip"] is True
+
+    # spelled digits are mapped too
+    spoken = FakeClient(_clairic_raw("94402"))
+    ClairicAdapter("clairic-flash-norm", spoken, normalize_zip=True).extract(
+        _zip_item(learner_message="nine four four zero two")
+    )
+    assert spoken.calls[0][1]["state"] == "94402"
+
+    # name questions are untouched, and no preprocessed extra is recorded
+    name_client = FakeClient(_clairic_raw("Ben"))
+    name_adapter = ClairicAdapter("clairic-norm", name_client, normalize_zip=True)
+    name_item = make_item(
+        question_kind="survey", expected_pattern=None, gold_grade=None, gold_value="Ben",
+        bot_question="What's your name?", learner_message="Call me Ben",
+    )
+    name_result = name_adapter.extract(name_item)
+    assert name_client.calls[0][1]["state"] == "Call me Ben"
+    assert "preprocessed_message" not in name_result.extras
+
+    # the base variant does not preprocess zip questions
+    base_client = FakeClient(_clairic_raw("94 402"))
+    ClairicAdapter("clairic", base_client).extract(_zip_item())
+    assert base_client.calls[0][1]["state"] == "It's 94 402"
+
+
+# --- runner subset selection -----------------------------------------------
+
+
+def test_select_items_by_ids():
+    items = [
+        make_item(id=f"i{n}", gold_route="answered" if n % 2 else "off_topic")
+        for n in range(6)
+    ]
+    selected = select_items(items, ids=["i3", "i1"])
+    assert [item.id for item in selected] == ["i1", "i3"]  # dataset order
+    with pytest.raises(ValueError, match="unknown item ids"):
+        select_items(items, ids=["i1", "nope"])
+
+
+def test_select_items_stratified_sample():
+    items = [
+        make_item(id=f"a{n:02d}", gold_route="answered") for n in range(167)
+    ] + [make_item(id=f"o{n:02d}", gold_route="off_topic") for n in range(43)] + [
+        make_item(id=f"c{n:02d}", gold_route="confused") for n in range(30)
+    ]
+    sampled = select_items(items, sample_n=60, seed=7)
+    assert len(sampled) == 60
+    assert len({item.id for item in sampled}) == 60
+    # deterministic
+    assert [item.id for item in select_items(items, sample_n=60, seed=7)] == [
+        item.id for item in sampled
+    ]
+    # stratified proportions mirror the dataset (largest-remainder allocation):
+    # floors are 41/10/7 (sum 58); the two .75 remainders go to answered and off_topic
+    from collections import Counter
+
+    routes = Counter(item.gold_route for item in sampled)
+    assert routes["answered"] == 42
+    assert routes["off_topic"] == 11
+    assert routes["confused"] == 7
+    with pytest.raises(ValueError, match="exceeds"):
+        select_items(items, sample_n=241)
+    with pytest.raises(ValueError, match="not both"):
+        select_items(items, ids=["a01"], sample_n=5)
+
+
 # --- glm adapter (offline, fake client) ------------------------------------
 
 
@@ -508,7 +792,7 @@ def test_glm_has_answer_prompt():
     result = adapter.has_answer(item)
     _, payload = client.calls[0]
     user = payload["messages"][1]["content"]
-    assert "previous question also counts" in user
+    assert "does not count" in user  # answers to earlier questions don't count
     assert item.learner_message in user
     assert result.task == "has_answer"
     assert result.prediction == "yes"
@@ -908,7 +1192,13 @@ def test_make_dataset_seb_labeling_decisions():
         for i in items
         if i["gold_route"] == "answered" or i["secondary_route"] == "answered"
     )
-    assert yes == 220
+    assert yes == 207  # 220 before the brief-4 previous_question relabel
+
+    # previous_question turns are off_topic with no value, grade or answer
+    previous = [i for i in items if "previous_question" in i["tags"]]
+    assert len(previous) == 13
+    assert all(i["gold_route"] == "off_topic" for i in previous)
+    assert all(i["gold_value"] is None and i["gold_grade"] is None for i in previous)
 
     # filler turns stay off_topic
     filler = [i for i in items if "filler" in i["tags"]]

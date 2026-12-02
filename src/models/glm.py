@@ -50,7 +50,7 @@ Labels:
 - confused: the learner is confused, e.g. asks what a word means or says they do not understand
 - needs_help: the learner asks for help or reports that something does not work
 - account_request: the learner asks about progress, certificates, their account or the platform
-- off_topic: the message is unrelated to the bot's question
+- off_topic: the message is unrelated to the bot's question, or answers a different (e.g. an earlier) question
 """
 
 GRADE_INSTRUCTIONS = """\
@@ -73,8 +73,9 @@ Decide whether the learner's message contains an answer to the bot's question.
 Bot question: {bot_question}
 Learner message: {learner_message}
 
-An answer to the previous question also counts, in English or in Spanish.
-Confusion (e.g. asking what a word means), help requests (e.g. reporting that
+An answer must be to the bot's current question, in English or in Spanish;
+an answer to a different or earlier question does not count. Confusion
+(e.g. asking what a word means), help requests (e.g. reporting that
 something does not work), account or platform requests (progress,
 certificates) and unrelated messages do not count.
 

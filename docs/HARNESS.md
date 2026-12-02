@@ -33,6 +33,21 @@ uv run python scripts/make_dataset.py --check    # validate + summary only
 # metrics (prints tables, writes summary.json in the folder)
 uv run python -m src.metrics --results results/<run-id>
 
+# rescore an old run against the current dataset (no new API calls; gold is
+# re-derived, extract/grade rows whose gold became null are dropped; writes
+# summary.rescored.json and leaves summary.json untouched)
+uv run python -m src.metrics --results results/<run-id> --data data/core.jsonl
+
+# hybrid pipeline score (repeatable; defaults to the two standard hybrids
+# clef+glm-grade and clef+glm-grade+glm-extract)
+uv run python -m src.metrics --results results/<run-id> \
+    --hybrid route=clef,has_answer=clef,grade=glm,extract=clairic
+
+# subset runs for side tests (ids or a stratified sample; manifest records it)
+uv run python -m src.run --models clef-bundled --data data/core.jsonl \
+    --sample 60 --seed 1 --run-id bundled-60 --max-calls <budget>
+uv run python -m src.run --models clef --data data/core.jsonl --ids-file ids.txt ...
+
 # offline tests (no API calls)
 uv run pytest -q
 ```
@@ -58,8 +73,14 @@ uv run python -m src.run --append --models clairic,glm --run-id core \
   the raw model response, gold, prediction, probabilities, per-attempt
   latency (`latency_ms`), total-with-retries latency (`latency_total_ms`),
   attempts, usage, and the request settings used; `manifest.json` pins model
-  ids, observed model strings, settings, date, git commit, item count, calls
-  made; `summary.json` is written by metrics.
+  ids, observed model strings, settings, date, git commit, item count, the
+  subset used (if any), calls made; `summary.json` is written by metrics
+  (`summary.rescored.json` when rescoring with `--data`).
+- `--ids-file` runs exactly the listed item ids; `--sample N --seed S` draws
+  a deterministic subset stratified by gold route (largest-remainder
+  allocation), so bundled vs separate variants can be compared on the same
+  items — metrics prints the flip rate (share of items where the two
+  variants' predictions differ, per task).
 
 ## Files
 
@@ -71,15 +92,15 @@ uv run python -m src.run --append --models clairic,glm --run-id core \
 | `src/dataset.py` | JSONL loader + validation (language, secondary_route/mixed tag, answers-kept grade rules). `Item.has_answer_gold` derives the has_answer gold. `tasks_for_item()`: route and has_answer always; extract/grade only on items with a non-null gold (measured independently of routing errors). |
 | `src/models/base.py` | `TaskResult` (prediction, probabilities, raw, latencies, usage, error, extras, attempts) and the `Adapter` interface with `route`/`extract`/`grade`, a per-task default `evaluate()` and a `settings` property recorded in results. |
 | `src/models/clef.py` | Clef decision adapter; route criteria include `account_request`. Default: route, has_answer and grade in **separate** requests (has_answer uses Clef's noul yes/no question type and yields {"yes": p, "no": 1-p}); `clef-bundled` / `clef-flash-bundled` variants batch route+grade into one call, with has_answer still on its own. |
-| `src/models/clairic.py` | Clairic extraction adapter. Keeps `confidence`, `p_null`, `guess`, `span`, `valid`, `failure_reason` in `extras`; zip questions get a `^\d{5}(-\d{4})?$` pattern hint. |
+| `src/models/clairic.py` | Clairic extraction adapter. Keeps `confidence`, `p_null`, `guess`, `span`, `valid`, `failure_reason` in `extras`; zip questions get a `^\d{5}(-\d{4})?$` pattern hint. The `-norm` side-test variants preprocess zip messages only: spelled digits (en/es) → digits, digit-group separators collapsed (`normalize_zip_message`, pure); the preprocessed text is recorded in `extras.preprocessed_message`. |
 | `src/models/glm.py` | GLM-5.3 baseline on a pluggable transport (Fireworks by default, Workers AI via `--glm-provider workers`). Tasks: route, has_answer, extract, grade. `response_format: json_object`, `temperature: 0`, `reasoning_effort: "low"`; records `finish_reason`, where reasoning appeared and reasoning tokens per call. Parse failures are recorded, never silently retried. `glm-logprobs` asks for the bare label and derives label probabilities from `top_logprobs` (5). |
-| `src/run.py` | CLI: model selection, provider-aware credentials, shared budget, append/resume, manifest with settings. |
-| `src/metrics.py` | Accuracy, macro-F1, multiclass Brier, ECE (10 bins), p50/p95 latency (successful attempt), parse-failure rate; **mixed-item accuracy** reported separately; extraction exact + normalized match where None==None counts and zips compare digit-wise; **pipeline score** (route → if has_answer → extract/grade; a turn is correct only if every step it ran is correct). |
+| `src/run.py` | CLI: model selection, provider-aware credentials, shared budget, append/resume, subset runs (`--ids-file`, `--sample N --seed S` stratified by gold route), manifest with settings and subset info. |
+| `src/metrics.py` | Accuracy, macro-F1, multiclass Brier, ECE (10 bins), p50/p95 latency (successful attempt), parse-failure rate; **mixed-item accuracy** reported separately; extraction exact + normalized match where None==None counts and zips compare digit-wise; **pipeline score** (route → if has_answer → extract/grade; a turn is correct only if every step it ran is correct); **rescore** (`--data`: re-derive gold, drop null-gold rows); **hybrid** pipelines (`--hybrid task=model,...`, two defaults); **flip rate** between bundled and separate variants. |
 | `scripts/make_dataset.py` | Seeded, deterministic generator for `data/core.jsonl` (300 hand-templated items, no LLM). Self-validating: asserts the route/kind/language/mixed/grade/has_answer mix and runs the shared validator on the output. |
 | `data/smoke.jsonl` | 9 hand-written items covering every labeling rule: clean answers, previous_question (null value), ALL-CAPS (correct), in_spanish, pure help, mixed help with a kept answer, confused. |
 | `data/core.jsonl` | The 300-item dataset (see `data/ANSWER_KEY.md`). |
 | `data/ANSWER_KEY.md` | Labeling rules: precedence, small_error vs wrong_structure, when `gold_value`/`gold_grade` are null, zip canonicalization. |
-| `tests/test_offline.py` | 41 offline tests: metrics math (incl. None==None extraction matching, digit-wise zip match, mixed accuracy, has_answer Brier, pipeline score), dataset validation, adapters with fake clients (incl. has_answer calls and Clef noul parsing), both HTTP clients over `httpx.MockTransport` (retry, budget sharing, truncation, envelope), dataset generator determinism and Seb's labeling decisions. No API calls. |
+| `tests/test_offline.py` | 52 offline tests: metrics math (incl. None==None extraction matching, digit-wise zip match, mixed accuracy, has_answer Brier, pipeline score, rescore, hybrid specs, flip rates), dataset validation, adapters with fake clients (incl. has_answer calls, Clef noul parsing, clairic-norm preprocessing), both HTTP clients over `httpx.MockTransport` (retry, budget sharing, truncation, envelope), dataset generator determinism and Seb's labeling decisions, runner subset selection. No API calls. |
 
 ## Model → task coverage
 
@@ -88,6 +109,7 @@ uv run python -m src.run --append --models clairic,glm --run-id core \
 | `clef` / `clef-flash` | yes | yes (noul) | no | yes | separate requests by default. |
 | `clef-bundled` / `clef-flash-bundled` | yes | yes (own call) | no | yes | route+grade batched; has_answer always its own call. |
 | `clairic` / `clairic-flash` | no | no | yes | no | |
+| `clairic-norm` / `clairic-flash-norm` | no | no | yes | no | side test: zip-message preprocessing before extraction. |
 | `glm` | yes | yes | yes | yes | one call per task; Fireworks or Workers transport. |
 | `glm-logprobs` | yes (with probabilities) | yes (with probabilities) | yes (same as glm) | yes (with probabilities) | bare-label output; probabilities from `top_logprobs` (5); exercised on the Fireworks smoke run. |
 
@@ -118,6 +140,10 @@ route+grade share).
   `correct`, answers kept inside help/account turns, the new `has_answer`
   task and the pipeline score. `data/core.jsonl` regenerated (summary in
   ANSWER_KEY.md), `data/smoke.jsonl` extended to 9 items.
+- Brief 4 also made **zero** API calls: the previous_question relabel (core
+  regenerated, same seed: 167 answered / 43 off_topic, has_answer 207/93),
+  `--data` rescoring, hybrid pipeline specs, flip rates, the
+  `clairic-norm` variants and runner subset support.
 
 ## Schema surprises and guesses (from brief 1, still true)
 
@@ -158,6 +184,13 @@ route+grade share).
 
 ## Judgment calls worth reviewing
 
+- **[Seb, brief 4]** `previous_question` turns are `off_topic` with
+  `has_answer: no` and null value/grade — an answer to the previous question
+  is not an answer to this one. Off-topic turns go to the "learner flow"
+  router (re-ask or move on). Relabelled after the first full run, when all
+  four routing models labeled these items off_topic; original rule in git
+  history. Route/has_answer prompts updated to match ("an answer to a
+  different or earlier question does not count").
 - **[Seb, brief 3]** ALL-CAPS with intact structure grades `correct`
   (course/account-level setting in a real product; the benchmark uses
   "correct"). Broken structure ("i live san mateo") stays `wrong_structure`.

@@ -27,9 +27,12 @@ Updated for Seb's brief-3 decisions (marked **[Seb]**).
 Labels: `answered`, `confused`, `needs_help`, `account_request`, `off_topic`.
 
 - `answered`: the learner answers the bot's question — in English **or**
-  Spanish, cleanly or with typos. Answering the *previous* question
-  (`previous_question` tag) still counts as `answered` for routing: the
-  learner is cooperating, just one turn behind.
+  Spanish, cleanly or with typos. **[Seb, brief 4]** An answer to the
+  *previous* question (`previous_question` tag) is **not** an answer to this
+  one: those turns are `off_topic` with `has_answer: no`, `gold_value: null`
+  and `gold_grade: null`. (Relabelled after the first full run, when all
+  four routing models — Clef, Clef-flash, GLM, GLM-logprobs — labeled these
+  items off_topic; the original rule is kept in git history.)
 - `confused`: asks what a word means, says they don't understand ("no
   entiendo", "what does 'zip' mean?").
 - `needs_help`: asks for help or reports something broken ("the audio isn't
@@ -37,11 +40,13 @@ Labels: `answered`, `confused`, `needs_help`, `account_request`, `off_topic`.
 - `account_request`: progress, certificates, account or platform questions
   ("what is my progress", "where can I get my certificates", "¿dónde está mi
   certificado?").
-- `off_topic`: unrelated to the question. **[Seb]** Bare acknowledgments with
-  no content — "ok", "si", "?", "👍", "lol" (`filler` tag) — are `off_topic`,
-  not `confused`: there is no evidence of confusion, just no answer. In the
-  product the response is a gentle re-ask of the question, not a "wrong"
-  verdict — off_topic/filler is a routing outcome, never a grade.
+- `off_topic`: unrelated to the bot's question, or an answer to a different
+  (e.g. earlier) question. **[Seb, brief 3]** Bare acknowledgments with no
+  content — "ok", "si", "?", "👍", "lol" (`filler` tag) — are `off_topic`,
+  not `confused`: there is no evidence of confusion, just no answer. Product
+  note **[Seb]**: off-topic turns (including filler and previous-question
+  answers) go to a "learner flow" router — re-ask the question, or move on
+  to the next. It is a routing outcome, never a "wrong" verdict.
 
 **Mixed intents** follow the precedence
 `needs_help` > `account_request` > `answered` > `confused` > `off_topic`:
@@ -62,12 +67,10 @@ support"). Therefore:
   `secondary_route == "answered"`. Null otherwise.
 - The `has_answer` decision task is derived the same way: `yes` iff
   `answered` is the gold route or the secondary route. Across core.jsonl:
-  220 yes / 80 no.
-- **previous_question exception:** those turns are `answered` by route but
-  give the wrong field (the name when the zip was asked). Their `has_answer`
-  gold is `yes` for routing consistency, but their value/grade stay as
-  before: `gold_value: null` (the asked field was never given) and — for
-  lesson previous-questions — `gold_grade: wrong_structure`.
+  207 yes / 93 no (220/80 before the brief-4 previous_question relabel).
+- **previous_question turns** are `off_topic` with `has_answer: no` and null
+  value/grade — an answer to the previous question is not an answer to this
+  one.
 
 The runner still executes extract/grade on every item with a non-null gold,
 so extraction and grading are measured independently of routing errors. The
@@ -91,17 +94,19 @@ Grade is filled **only** when the turn carries an answer (route or secondary
   Mateo", "I am a **teecher**").
 - `wrong_structure`: in English but does not follow the pattern, or is not
   an answer to this question: bare values ("San Mateo"), missing
-  prepositions ("i live san mateo"), paraphrases ("My house is in Bogotá",
-  "I work as a nurse" for `I am a <job>`), or an answer to the *previous*
-  lesson question (`previous_question` tag).
+  prepositions ("i live san mateo"), or paraphrases ("My house is in Bogotá",
+  "I work as a nurse" for `I am a <job>`). (Answers to the *previous*
+  lesson question were graded `wrong_structure` before brief 4; they are now
+  `off_topic` with no grade.)
 - `in_spanish`: answers the question but in Spanish ("Vivo en San Mateo",
   "Tengo 25 años"). Also used for the answer inside mixed help/account
   turns when that answer itself is Spanish ("Vivo en Bogotá y no funciona
   la app" → route needs_help, grade in_spanish).
 
 Current grade mix (core.jsonl): correct 60, small_error 19,
-wrong_structure 15, in_spanish 16 — 110 graded turns (90 answered-route +
-20 answered-inside-help/account).
+wrong_structure 7, in_spanish 16 — 102 graded turns (82 answered-route
+turns + 20 answers kept inside help/account turns; the 8 lesson
+previous-question turns are no longer graded).
 
 ## Extraction gold values (survey items)
 
@@ -130,7 +135,7 @@ zip).
 | `spanglish` | Code-switched within the answer | "my name es Ben", "I live en San Mateo" (19) |
 | `caps_nopunct` | ALL CAPS / lowercase, no punctuation | "BEN", "i live san mateo" (16) |
 | `filler` | Content-free acknowledgment | "ok", "si", "?", "👍" (14) |
-| `previous_question` | Answers the question before | name given when zip asked (13) |
+| `previous_question` | Answers the question before | name given when zip asked (13) — `off_topic`, no value/grade **[Seb, brief 4]** |
 | `voice_to_text` | ASR-style homophone/typo | "I leave in San Mateo", spoken zips (10) |
 | `mixed` | Two intents (has `secondary_route`) | "Ben. but the audio isn't working" (45) |
 | `zip_format` | Odd zip formatting | "94 402", hedged, leading zeros (10) |
@@ -146,9 +151,12 @@ zip).
 - ALL-CAPS with intact structure → `correct` **[Seb]** (course-level
   setting in a real product; benchmark uses "correct"). ALL-CAPS/lowercase
   with *broken* structure ("i live san mateo") is still `wrong_structure`.
-- `previous_question` → `answered` (route) but wrong answer shape (grade
-  `wrong_structure`, value null for the asked field); `has_answer` gold is
-  `yes` for routing consistency.
+- `previous_question` **[Seb, brief 4]** → `off_topic` with `has_answer: no`,
+  null value and null grade: an answer to the previous question is not an
+  answer to this one. Off-topic turns go to the "learner flow" router
+  (re-ask or move on). Relabelled after the first full run — all four
+  routing models had labeled these items off_topic anyway; the original
+  rule (route `answered`, grade `wrong_structure`) is in git history.
 - Mixed needs_help/account_request lesson items keep and grade the answer
   inside (route stays needs_help/account_request by precedence).
 - Spanglish answers are graded by the English frame: "I live en San Mateo"

@@ -2,10 +2,20 @@
 
 Usage:
     uv run python -m src.metrics --results results/<run-id>
+    uv run python -m src.metrics --results results/<run-id> --data data/core.jsonl
+    uv run python -m src.metrics --results results/<run-id> \
+        --hybrid route=clef,has_answer=clef,grade=glm,extract=clairic
 
-Prints tables and writes summary.json next to results.jsonl. Latency
-percentiles use the successful attempt's latency (latency_ms); the
-total-including-retries is kept per row as latency_total_ms.
+With --data, gold labels are re-derived from the current dataset (route,
+has_answer, value, grade) and extract/grade rows whose gold became null are
+dropped — rescoring an old run without new API calls. Without --data, the
+recorded gold is used as-is.
+
+--hybrid (repeatable) scores a virtual pipeline built from the named models'
+rows per step, e.g. route=clef,has_answer=clef,grade=glm,extract=clairic.
+Two default hybrids are printed when none is given. Latency percentiles use
+the successful attempt's latency (latency_ms); the total-including-retries
+is kept per row as latency_total_ms.
 """
 
 from __future__ import annotations
@@ -19,10 +29,17 @@ import unicodedata
 from collections import defaultdict
 from pathlib import Path
 
+from src.dataset import Item, load_items
 from src.tasks import EXTRACT, LABELS
 
 _PUNCT = " .,;:!?¡¿\"'`"
 _PARSE_ERROR_PREFIXES = ("parse_failure", "invalid_label", "invalid_value")
+
+# (display name, spec) hybrids printed when --hybrid is not given
+DEFAULT_HYBRID_SPECS: list[tuple[str, str]] = [
+    ("clef+glm-grade", "route=clef,has_answer=clef,grade=glm,extract=clairic"),
+    ("clef+glm-grade+glm-extract", "route=clef,has_answer=clef,grade=glm,extract=glm"),
+]
 
 
 # --- pure helpers ---------------------------------------------------------
@@ -200,6 +217,134 @@ def extraction_metrics(rows: list[dict]) -> dict:
     }
 
 
+# --- rescore (re-derive gold from the current dataset) ---------------------
+
+
+def rescore_rows(rows: list[dict], items: dict[str, Item]) -> tuple[list[dict], dict]:
+    """Re-derive each row's gold from the current dataset; drop extract/grade
+    rows whose gold became null. Rows whose item is missing from the dataset
+    keep their recorded gold."""
+    stats = {"rows_in": len(rows), "relabelled": 0, "dropped": 0, "unknown_items": 0}
+    out: list[dict] = []
+    for row in rows:
+        item = items.get(row["item_id"])
+        if item is None:
+            stats["unknown_items"] += 1
+            out.append(row)
+            continue
+        new_gold = {
+            "route": item.gold_route,
+            "has_answer": item.has_answer_gold,
+            "extract": item.gold_value,
+            "grade": item.gold_grade,
+        }.get(row["task"], row["gold"])
+        if row["task"] in (EXTRACT, "grade") and new_gold is None:
+            stats["dropped"] += 1
+            continue
+        if new_gold != row["gold"]:
+            stats["relabelled"] += 1
+            row = {**row, "gold": new_gold}
+        out.append(row)
+    stats["rows_out"] = len(out)
+    return out, stats
+
+
+# --- hybrid pipeline score -------------------------------------------------
+
+
+def parse_hybrid_spec(spec: str) -> dict[str, str]:
+    """Parse 'route=clef,has_answer=clef,grade=glm,extract=clairic' into a
+    {task: model} mapping."""
+    if not spec.strip():
+        raise ValueError("empty hybrid spec")
+    mapping: dict[str, str] = {}
+    for part in spec.split(","):
+        part = part.strip()
+        task, sep, model = part.partition("=")
+        if not sep or not task or not model:
+            raise ValueError(f"bad hybrid spec element {part!r}; expected task=model")
+        mapping[task] = model
+    return mapping
+
+
+def hybrid_rows(rows: list[dict], spec: dict[str, str], name: str) -> list[dict]:
+    """Virtual rows for a hybrid pipeline: per item, every task any model ran
+    becomes a step, taken from the spec's named model. A step the named model
+    did not run becomes an incorrect synthetic step."""
+    by_item: dict[str, dict[str, list[dict]]] = defaultdict(lambda: defaultdict(list))
+    for row in rows:
+        by_item[row["item_id"]][row["task"]].append(row)
+    virtual: list[dict] = []
+    for item_id, task_rows in by_item.items():
+        sample_row = next(iter(task_rows.values()))[0]
+        tags = sample_row.get("tags") or []
+        for task, candidates in task_rows.items():
+            chosen = next(
+                (row for row in candidates if row["model"] == spec.get(task)), None
+            )
+            if chosen is not None:
+                virtual.append({**chosen, "model": name, "source_model": chosen["model"]})
+            else:
+                virtual.append(
+                    {
+                        "model": name,
+                        "source_model": spec.get(task),
+                        "task": task,
+                        "item_id": item_id,
+                        "gold": candidates[0]["gold"],
+                        "prediction": None,
+                        "probabilities": None,
+                        "error": f"hybrid: {spec.get(task, '<unnamed>')} did not run {task} for this item",
+                        "tags": tags,
+                    }
+                )
+    return virtual
+
+
+# --- flip rates (bundled vs separate variants on the same items) -----------
+
+
+def flip_rates(rows: list[dict]) -> list[dict]:
+    """For each base/-bundled twin pair present in the results, the share of
+    items where the two variants' predictions differ, per task."""
+    models = {row["model"] for row in rows}
+    out: list[dict] = []
+    for base in sorted(models):
+        bundled = f"{base}-bundled"
+        if bundled not in models:
+            continue
+        for task in sorted({row["task"] for row in rows}):
+            base_rows = {
+                row["item_id"]: row
+                for row in rows
+                if row["model"] == base and row["task"] == task
+            }
+            twin_rows = {
+                row["item_id"]: row
+                for row in rows
+                if row["model"] == bundled and row["task"] == task
+            }
+            common = sorted(set(base_rows) & set(twin_rows))
+            if not common:
+                continue
+            flips = sum(
+                1
+                for item_id in common
+                if base_rows[item_id].get("prediction")
+                != twin_rows[item_id].get("prediction")
+            )
+            out.append(
+                {
+                    "base": base,
+                    "bundled": bundled,
+                    "task": task,
+                    "n": len(common),
+                    "flip_rate": flips / len(common),
+                }
+            )
+    return out
+
+
 # --- pipeline score -------------------------------------------------------
 
 
@@ -281,6 +426,19 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="results folder; default: newest folder under results/",
     )
+    parser.add_argument(
+        "--data",
+        default=None,
+        help="dataset to re-derive gold from (rescore an old run without new calls)",
+    )
+    parser.add_argument(
+        "--hybrid",
+        action="append",
+        default=None,
+        metavar="TASK=MODEL,...",
+        help="hybrid pipeline spec, e.g. route=clef,has_answer=clef,grade=glm,extract=clairic; "
+        "repeatable; defaults to the two standard hybrids",
+    )
     args = parser.parse_args(argv)
 
     if args.results:
@@ -308,6 +466,23 @@ def main(argv: list[str] | None = None) -> int:
         else {}
     )
 
+    rescore: dict | None = None
+    if args.data:
+        items = {item.id: item for item in load_items(args.data)}
+        rows, rescore = rescore_rows(rows, items)
+        rescore["data_file"] = Path(args.data).name
+        print(
+            f"Rescored against {args.data}: {rescore['relabelled']} rows relabelled, "
+            f"{rescore['dropped']} dropped (gold became null), "
+            f"{rescore['unknown_items']} rows with items not in the dataset"
+        )
+    hybrid_specs: list[tuple[str, str]] = []
+    if args.hybrid:
+        for spec in args.hybrid:
+            hybrid_specs.append((spec, spec))
+    else:
+        hybrid_specs = DEFAULT_HYBRID_SPECS
+
     groups: dict[tuple[str, str], list[dict]] = defaultdict(list)
     for row in rows:
         groups[(row["model"], row["task"])].append(row)
@@ -319,8 +494,11 @@ def main(argv: list[str] | None = None) -> int:
         "git_commit": manifest.get("git_commit"),
         "calls_made": manifest.get("calls_made"),
         "stopped_early": manifest.get("stopped_early"),
+        "rescore": rescore,
         "metrics": {},
         "pipeline": {},
+        "hybrid": {},
+        "flip_rates": [],
     }
 
     class_rows: list[list[object]] = []
@@ -380,6 +558,32 @@ def main(argv: list[str] | None = None) -> int:
         )
         summary["pipeline"][model] = pipeline
 
+    # hybrid pipelines: virtual rows per spec, scored like any other pipeline
+    for name, spec_text in hybrid_specs:
+        try:
+            spec = parse_hybrid_spec(spec_text)
+        except ValueError as exc:
+            print(f"Bad --hybrid spec {spec_text!r}: {exc}", file=sys.stderr)
+            return 2
+        virtual = hybrid_rows(rows, spec, name)
+        pipeline = pipeline_metrics(virtual)
+        if pipeline is None:
+            continue
+        pipeline_rows.append(
+            [
+                name,
+                pipeline["n_turns"],
+                pipeline["pipeline_accuracy"],
+                pipeline["mixed_n_turns"],
+                pipeline["mixed_pipeline_accuracy"],
+            ]
+        )
+        summary["hybrid"][name] = {"spec": spec, **pipeline}
+
+    # bundled vs separate on the same items
+    flips = flip_rates(rows)
+    summary["flip_rates"] = flips
+
     _print_table(
         "Classification (route, grade)",
         [
@@ -419,15 +623,26 @@ def main(argv: list[str] | None = None) -> int:
         ["model", "n_turns", "accuracy", "mixed_n", "mixed_acc"],
         pipeline_rows,
     )
+    if flips:
+        _print_table(
+            "Flip rate (bundled vs separate variants, same items)",
+            ["pair", "task", "n", "flip_rate"],
+            [
+                [f"{f['base']} vs {f['bundled']}", f["task"], f["n"], f["flip_rate"]]
+                for f in flips
+            ],
+        )
     if manifest.get("calls_made") is not None:
         print(f"\nAPI calls made: {manifest['calls_made']}")
     if manifest.get("stopped_early"):
         print("WARNING: this run stopped early at its --max-calls budget.")
 
-    (results_dir / "summary.json").write_text(
+    # a rescored summary never overwrites the original one
+    summary_name = "summary.rescored.json" if rescore else "summary.json"
+    (results_dir / summary_name).write_text(
         json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
     )
-    print(f"Wrote {results_dir / 'summary.json'}")
+    print(f"Wrote {results_dir / summary_name}")
     return 0
 
 

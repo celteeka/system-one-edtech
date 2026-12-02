@@ -18,7 +18,16 @@ if TYPE_CHECKING:
     from src.client import FireworksClient, WorkersAIClient
 
 WORKERS_MODELS = frozenset(
-    {"clef", "clef-flash", "clef-bundled", "clef-flash-bundled", "clairic", "clairic-flash"}
+    {
+        "clef",
+        "clef-flash",
+        "clef-bundled",
+        "clef-flash-bundled",
+        "clairic",
+        "clairic-flash",
+        "clairic-norm",
+        "clairic-flash-norm",
+    }
 )
 GLM_MODELS = frozenset({"glm", "glm-logprobs"})
 GLM_PROVIDERS = ("fireworks", "workers")
@@ -39,6 +48,8 @@ def build_registry(
                 ClefAdapter("clef-flash-bundled", workers_client, bundled=True),
                 ClairicAdapter("clairic", workers_client),
                 ClairicAdapter("clairic-flash", workers_client),
+                ClairicAdapter("clairic-norm", workers_client, normalize_zip=True),
+                ClairicAdapter("clairic-flash-norm", workers_client, normalize_zip=True),
             ]
         )
     if glm_provider == "fireworks":

@@ -31,7 +31,7 @@ ROUTE_QUESTION: dict = {
         "confused": "The learner is confused: asks what a word means or says they do not understand.",
         "needs_help": "The learner asks for help or reports that something does not work.",
         "account_request": "The learner asks about progress, certificates, their account or the platform.",
-        "off_topic": "The message is unrelated to the bot's question.",
+        "off_topic": "The message is unrelated to the bot's question, or answers a different (e.g. an earlier) question instead of this one.",
     },
 }
 
@@ -41,13 +41,13 @@ HAS_ANSWER_QUESTION: dict = {
     "type": "noul",
     "instructions": (
         "Does the learner's message contain an answer to the bot's question? "
-        "An answer to the previous question also counts. Confusion, help "
-        "requests, account or platform requests, and unrelated messages do "
-        "not count."
+        "An answer to a different or earlier question does not count. "
+        "Confusion, help requests, account or platform requests, and "
+        "unrelated messages do not count."
     ),
     "criteria": {
-        "true": "The message answers the bot's question or the question before it, in English or in Spanish.",
-        "false": "The message does not answer: it is confusion, a help request, an account request, or off-topic.",
+        "true": "The message answers the bot's current question, in English or in Spanish.",
+        "false": "The message does not answer this question: it is confusion, a help request, an account request, off-topic, or an answer to a different question.",
     },
 }
 

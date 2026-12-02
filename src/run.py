@@ -13,10 +13,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import subprocess
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
+from random import Random
 
 from src.client import (
     APIError,
@@ -26,7 +28,7 @@ from src.client import (
     WorkersAIClient,
 )
 from src.config import load_env, require_env
-from src.dataset import load_items, tasks_for_item
+from src.dataset import Item, load_items, tasks_for_item
 from src.models import GLM_MODELS, WORKERS_MODELS, build_registry
 from src.models.base import TaskResult
 
@@ -52,6 +54,53 @@ def git_commit() -> str:
         return "unknown"
 
 
+def select_items(
+    items: list[Item],
+    *,
+    ids: list[str] | None = None,
+    sample_n: int | None = None,
+    seed: int | None = None,
+) -> list[Item]:
+    """Subset selection for side tests. Pure and deterministic.
+
+    - ids: keep exactly those item ids (dataset order); unknown ids error.
+    - sample_n: stratified by gold_route, proportionally allocated (largest
+      remainder), drawn with a seeded RNG, then shuffled.
+    """
+    if ids is not None and sample_n is not None:
+        raise ValueError("use either --ids-file or --sample, not both")
+    if ids is not None:
+        by_id = {item.id: item for item in items}
+        missing = [item_id for item_id in ids if item_id not in by_id]
+        if missing:
+            raise ValueError(f"unknown item ids (first 5): {missing[:5]}")
+        return [item for item in items if item.id in set(ids)]
+    if sample_n is not None:
+        if sample_n <= 0:
+            raise ValueError("--sample must be positive")
+        if sample_n > len(items):
+            raise ValueError(f"--sample {sample_n} exceeds the {len(items)} items loaded")
+        rng = Random(seed if seed is not None else 0)
+        groups: dict[str, list[Item]] = {}
+        for item in items:
+            groups.setdefault(item.gold_route, []).append(item)
+        total = len(items)
+        raw = {route: sample_n * len(group) / total for route, group in groups.items()}
+        quotas = {route: math.floor(quota) for route, quota in raw.items()}
+        remainder = sample_n - sum(quotas.values())
+        by_remainder = sorted(raw, key=lambda route: raw[route] - quotas[route], reverse=True)
+        for route in by_remainder[:remainder]:
+            quotas[route] += 1
+        for route, quota in quotas.items():
+            assert quota <= len(groups[route]), f"quota overflow for route {route}"
+        selected: list[Item] = []
+        for route in sorted(groups):
+            selected.extend(rng.sample(groups[route], quotas.get(route, 0)))
+        rng.shuffle(selected)
+        return selected
+    return items
+
+
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog="src.run", description=__doc__)
     parser.add_argument(
@@ -66,6 +115,23 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="results folder; default results/<run-id>",
     )
     parser.add_argument("--run-id", default=None)
+    parser.add_argument(
+        "--ids-file",
+        default=None,
+        help="run only the item ids in this file (one per line)",
+    )
+    parser.add_argument(
+        "--sample",
+        type=int,
+        default=None,
+        help="run a random subset of N items, stratified by gold route",
+    )
+    parser.add_argument(
+        "--seed",
+        type=int,
+        default=0,
+        help="seed for --sample (default 0)",
+    )
     parser.add_argument(
         "--max-calls",
         type=int,
@@ -136,6 +202,28 @@ def main(argv: list[str] | None = None) -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
 
     items = load_items(args.data)
+    subset: dict | None = None
+    if args.ids_file or args.sample is not None:
+        ids = None
+        if args.ids_file:
+            ids = [
+                line.strip()
+                for line in Path(args.ids_file).read_text(encoding="utf-8").splitlines()
+                if line.strip() and not line.startswith("#")
+            ]
+        try:
+            items = select_items(
+                items, ids=ids, sample_n=args.sample, seed=args.seed
+            )
+        except ValueError as exc:
+            print(f"Error selecting items: {exc}", file=sys.stderr)
+            return 2
+        subset = (
+            {"ids_file": Path(args.ids_file).name, "id_count": len(ids)}
+            if ids is not None
+            else {"sample_n": args.sample, "seed": args.seed}
+        )
+        print(f"Running on a subset of {len(items)} items: {subset}")
 
     results_path = out_dir / "results.jsonl"
     existing_rows: list[dict] = []
@@ -251,6 +339,7 @@ def main(argv: list[str] | None = None) -> int:
         "models": list(all_models.values()),
         "data_file": Path(args.data).name,
         "item_count": len(items),
+        "subset": subset,
         "max_calls": args.calls_already + args.max_calls,
         "calls_made": args.calls_already + budget.calls_made,
         "rows_written": len(existing_rows) + rows_written,

@@ -281,13 +281,14 @@ GROUPS: list[tuple[str, int, list[dict]]] = [
         E("survey", VOICE_ZIPS[0][0], "en", "answered", field="zip", gold=VOICE_ZIPS[0][1], tags=["voice_to_text"]),
         E("survey", VOICE_ZIPS[1][0], "en", "answered", field="zip", gold=VOICE_ZIPS[1][1], tags=["voice_to_text"]),
     ]),
-    # answers the previous survey question (the name) when asked the zip
+    # answers the previous survey question (the name) when asked the zip:
+    # not an answer to THIS question -> off_topic (Seb's brief-4 relabel)
     ("survey-zip-previous", 5, [
-        E("survey", "My name is Ben", "en", "answered", field="zip", tags=["previous_question"]),
-        E("survey", "me llamo Maria", "es", "answered", field="zip", tags=["previous_question"]),
-        E("survey", "I'm Carlos", "en", "answered", field="zip", tags=["previous_question"]),
-        E("survey", "Soy Ana", "es", "answered", field="zip", tags=["previous_question"]),
-        E("survey", "Call me Diego", "en", "answered", field="zip", tags=["previous_question"]),
+        E("survey", "My name is Ben", "en", "off_topic", field="zip", tags=["previous_question"]),
+        E("survey", "me llamo Maria", "es", "off_topic", field="zip", tags=["previous_question"]),
+        E("survey", "I'm Carlos", "en", "off_topic", field="zip", tags=["previous_question"]),
+        E("survey", "Soy Ana", "es", "off_topic", field="zip", tags=["previous_question"]),
+        E("survey", "Call me Diego", "en", "off_topic", field="zip", tags=["previous_question"]),
     ]),
     ("survey-zip-confused", 7, [
         E("survey", "what's a zip code?", "en", "confused", field="zip"),
@@ -358,8 +359,10 @@ GROUPS: list[tuple[str, int, list[dict]]] = [
         E("lesson", msg, "en", "answered", ask=ask, grade="correct", tags=["caps_nopunct"], case="upper")
         for ask, msg in LESSON_CAPS
     ]),
+    # asked question -> message that answers the *previous* lesson question:
+    # not an answer to THIS question -> off_topic, no grade (Seb's brief-4 relabel)
     ("lesson-wrong-previous", 8, [
-        E("lesson", msg, "en", "answered", ask=ask, grade="wrong_structure", tags=["previous_question"])
+        E("lesson", msg, "en", "off_topic", ask=ask, grade=None, tags=["previous_question"])
         for ask, msg in LESSON_PREVIOUS
     ]),
     ("lesson-wrong-other", 7, [
@@ -478,8 +481,9 @@ def generate(seed: int = SEED) -> list[dict]:
 def check(items: list[dict]) -> None:
     routes = Counter(item["gold_route"] for item in items)
     assert len(items) == TOTAL, f"expected {TOTAL} items, got {len(items)}"
+    # previous_question items (13) moved from answered to off_topic in brief 4
     assert routes == Counter(
-        {"answered": 180, "confused": 30, "needs_help": 30, "account_request": 30, "off_topic": 30}
+        {"answered": 167, "confused": 30, "needs_help": 30, "account_request": 30, "off_topic": 43}
     ), f"route mix off: {dict(routes)}"
     kinds = Counter(item["question_kind"] for item in items)
     assert kinds == Counter({"survey": 150, "lesson": 150}), f"kind mix off: {dict(kinds)}"
@@ -501,7 +505,7 @@ def check(items: list[dict]) -> None:
     assert 90 <= es_mixed <= 110, f"Spanish/code-switched share off: {dict(languages)}"
     grades = Counter(item["gold_grade"] for item in items if item["gold_grade"])
     assert grades == Counter(
-        {"correct": 60, "small_error": 19, "wrong_structure": 15, "in_spanish": 16}
+        {"correct": 60, "small_error": 19, "wrong_structure": 7, "in_spanish": 16}
     ), f"grade mix off: {dict(grades)}"
     # has_answer gold is derived: yes iff answered is the route or secondary
     has_answer = Counter(
@@ -510,7 +514,15 @@ def check(items: list[dict]) -> None:
         else "no"
         for item in items
     )
-    assert has_answer == Counter({"yes": 220, "no": 80}), f"has_answer mix off: {dict(has_answer)}"
+    assert has_answer == Counter({"yes": 207, "no": 93}), f"has_answer mix off: {dict(has_answer)}"
+    # previous_question turns are off_topic with no answer, value or grade
+    previous = [item for item in items if "previous_question" in item["tags"]]
+    assert len(previous) == 13 and all(
+        item["gold_route"] == "off_topic"
+        and item["gold_value"] is None
+        and item["gold_grade"] is None
+        for item in previous
+    ), "previous_question items must be off_topic with null value/grade"
     # every graded lesson turn carries an answer; every ungraded one does not
     for item in items:
         if item["question_kind"] != "lesson":
