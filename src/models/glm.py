@@ -77,6 +77,10 @@ An answer to the previous question also counts, in English or in Spanish.
 Confusion (e.g. asking what a word means), help requests (e.g. reporting that
 something does not work), account or platform requests (progress,
 certificates) and unrelated messages do not count.
+
+Labels:
+- yes: the message contains an answer to the bot's question
+- no: the message does not contain an answer
 """
 
 EXTRACT_INSTRUCTIONS = """\

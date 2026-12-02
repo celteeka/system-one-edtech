@@ -1,0 +1,240 @@
+{
+  "results_dir": "results/core-20261201",
+  "run_id": "core-20261201",
+  "date": "2026-12-02T05:19:07+00:00",
+  "git_commit": "46183796d8a4aae4e49b1852ea8fbec0a16f0188",
+  "calls_made": 4894,
+  "stopped_early": false,
+  "metrics": {
+    "clairic/extract": {
+      "n": 105,
+      "exact_match": 0.8666666666666667,
+      "normalized_match": 0.9428571428571428,
+      "latency_p50_ms": 402.60083400062285,
+      "latency_p95_ms": 519.7958836040924,
+      "parse_failure_rate": 0.0,
+      "error_rate": 0.009523809523809525
+    },
+    "clairic-flash/extract": {
+      "n": 105,
+      "exact_match": 0.8666666666666667,
+      "normalized_match": 0.9428571428571428,
+      "latency_p50_ms": 360.65945800510235,
+      "latency_p95_ms": 451.4643998001702,
+      "parse_failure_rate": 0.0,
+      "error_rate": 0.0
+    },
+    "clef/grade": {
+      "n": 110,
+      "accuracy": 0.8454545454545455,
+      "macro_f1": 0.8223680367608404,
+      "brier": 0.20184674436363637,
+      "ece_10_bins": 0.03639090909090901,
+      "n_with_probabilities": 110,
+      "latency_p50_ms": 281.97316699515795,
+      "latency_p95_ms": 487.927144049172,
+      "parse_failure_rate": 0.0,
+      "error_rate": 0.0,
+      "mixed_n": 23,
+      "mixed_accuracy": 0.8695652173913043
+    },
+    "clef/has_answer": {
+      "n": 300,
+      "accuracy": 0.95,
+      "macro_f1": 0.9394957983193277,
+      "brier": 0.09991695133333338,
+      "ece_10_bins": 0.02962266666666651,
+      "n_with_probabilities": 300,
+      "latency_p50_ms": 264.96775000123307,
+      "latency_p95_ms": 455.9958497069602,
+      "parse_failure_rate": 0.0,
+      "error_rate": 0.0,
+      "mixed_n": 45,
+      "mixed_accuracy": 0.9777777777777777
+    },
+    "clef/route": {
+      "n": 300,
+      "accuracy": 0.9033333333333333,
+      "macro_f1": 0.8885278393807978,
+      "brier": 0.14945770693333377,
+      "ece_10_bins": 0.02642866666666691,
+      "n_with_probabilities": 300,
+      "latency_p50_ms": 279.2117920034798,
+      "latency_p95_ms": 480.60215834848356,
+      "parse_failure_rate": 0.0,
+      "error_rate": 0.0,
+      "mixed_n": 45,
+      "mixed_accuracy": 0.7555555555555555
+    },
+    "clef-flash/grade": {
+      "n": 110,
+      "accuracy": 0.8272727272727273,
+      "macro_f1": 0.7753104284094886,
+      "brier": 0.26000743672727283,
+      "ece_10_bins": 0.1078963636363636,
+      "n_with_probabilities": 110,
+      "latency_p50_ms": 247.16691650246503,
+      "latency_p95_ms": 423.0939270535599,
+      "parse_failure_rate": 0.0,
+      "error_rate": 0.0,
+      "mixed_n": 23,
+      "mixed_accuracy": 0.8260869565217391
+    },
+    "clef-flash/has_answer": {
+      "n": 300,
+      "accuracy": 0.9566666666666667,
+      "macro_f1": 0.9472052632291427,
+      "brier": 0.09285551099999993,
+      "ece_10_bins": 0.05359899999999984,
+      "n_with_probabilities": 300,
+      "latency_p50_ms": 253.9530625072075,
+      "latency_p95_ms": 441.76462770192313,
+      "parse_failure_rate": 0.0,
+      "error_rate": 0.0,
+      "mixed_n": 45,
+      "mixed_accuracy": 1.0
+    },
+    "clef-flash/route": {
+      "n": 300,
+      "accuracy": 0.8766666666666667,
+      "macro_f1": 0.8449335424493348,
+      "brier": 0.1916496556666667,
+      "ece_10_bins": 0.06464200000000012,
+      "n_with_probabilities": 300,
+      "latency_p50_ms": 262.1807500036084,
+      "latency_p95_ms": 455.27468154396064,
+      "parse_failure_rate": 0.0,
+      "error_rate": 0.0,
+      "mixed_n": 45,
+      "mixed_accuracy": 0.6444444444444445
+    },
+    "glm/extract": {
+      "n": 105,
+      "exact_match": 0.9809523809523809,
+      "normalized_match": 1.0,
+      "latency_p50_ms": 802.7949160023127,
+      "latency_p95_ms": 2127.3701752041234,
+      "parse_failure_rate": 0.0,
+      "error_rate": 0.0
+    },
+    "glm/grade": {
+      "n": 110,
+      "accuracy": 0.9181818181818182,
+      "macro_f1": 0.9032977399054085,
+      "brier": null,
+      "ece_10_bins": null,
+      "n_with_probabilities": 0,
+      "latency_p50_ms": 840.7451875027618,
+      "latency_p95_ms": 2323.9698270503127,
+      "parse_failure_rate": 0.0,
+      "error_rate": 0.0,
+      "mixed_n": 23,
+      "mixed_accuracy": 0.9130434782608695
+    },
+    "glm/has_answer": {
+      "n": 300,
+      "accuracy": 0.9566666666666667,
+      "macro_f1": 0.9472052632291427,
+      "brier": null,
+      "ece_10_bins": null,
+      "n_with_probabilities": 0,
+      "latency_p50_ms": 816.0267290077172,
+      "latency_p95_ms": 1861.2837458465951,
+      "parse_failure_rate": 0.0,
+      "error_rate": 0.0,
+      "mixed_n": 45,
+      "mixed_accuracy": 1.0
+    },
+    "glm/route": {
+      "n": 300,
+      "accuracy": 0.8633333333333333,
+      "macro_f1": 0.8151124481413119,
+      "brier": null,
+      "ece_10_bins": null,
+      "n_with_probabilities": 0,
+      "latency_p50_ms": 854.6329170058016,
+      "latency_p95_ms": 2098.749818743818,
+      "parse_failure_rate": 0.0,
+      "error_rate": 0.0,
+      "mixed_n": 45,
+      "mixed_accuracy": 0.4222222222222222
+    },
+    "glm-logprobs/extract": {
+      "n": 105,
+      "exact_match": 0.9809523809523809,
+      "normalized_match": 1.0,
+      "latency_p50_ms": 799.9653339938959,
+      "latency_p95_ms": 2233.8140663923687,
+      "parse_failure_rate": 0.0,
+      "error_rate": 0.0
+    },
+    "glm-logprobs/grade": {
+      "n": 110,
+      "accuracy": 0.9181818181818182,
+      "macro_f1": 0.9009434358451027,
+      "brier": 0.6210322074941897,
+      "ece_10_bins": 0.30018500673777726,
+      "n_with_probabilities": 108,
+      "latency_p50_ms": 766.5384169958998,
+      "latency_p95_ms": 3072.5789337033343,
+      "parse_failure_rate": 0.0,
+      "error_rate": 0.0,
+      "mixed_n": 23,
+      "mixed_accuracy": 0.9130434782608695
+    },
+    "glm-logprobs/has_answer": {
+      "n": 300,
+      "accuracy": 0.9566666666666667,
+      "macro_f1": 0.9472052632291427,
+      "brier": 0.07966322501799937,
+      "ece_10_bins": 0.03997732141234378,
+      "n_with_probabilities": 298,
+      "latency_p50_ms": 758.2611455000006,
+      "latency_p95_ms": 2013.3053985548036,
+      "parse_failure_rate": 0.0,
+      "error_rate": 0.0,
+      "mixed_n": 45,
+      "mixed_accuracy": 1.0
+    },
+    "glm-logprobs/route": {
+      "n": 300,
+      "accuracy": 0.8966666666666666,
+      "macro_f1": 0.8675840791002452,
+      "brier": 0.3404390605527882,
+      "ece_10_bins": 0.16881794510100023,
+      "n_with_probabilities": 300,
+      "latency_p50_ms": 786.6365834925091,
+      "latency_p95_ms": 2640.8105295086007,
+      "parse_failure_rate": 0.0,
+      "error_rate": 0.0,
+      "mixed_n": 45,
+      "mixed_accuracy": 0.6222222222222222
+    }
+  },
+  "pipeline": {
+    "clef": {
+      "n_turns": 300,
+      "pipeline_accuracy": 0.8466666666666667,
+      "mixed_n_turns": 45,
+      "mixed_pipeline_accuracy": 0.6888888888888889
+    },
+    "clef-flash": {
+      "n_turns": 300,
+      "pipeline_accuracy": 0.8266666666666667,
+      "mixed_n_turns": 45,
+      "mixed_pipeline_accuracy": 0.6444444444444445
+    },
+    "glm": {
+      "n_turns": 300,
+      "pipeline_accuracy": 0.8333333333333334,
+      "mixed_n_turns": 45,
+      "mixed_pipeline_accuracy": 0.4
+    },
+    "glm-logprobs": {
+      "n_turns": 300,
+      "pipeline_accuracy": 0.86,
+      "mixed_n_turns": 45,
+      "mixed_pipeline_accuracy": 0.5777777777777777
+    }
+  }
+}
