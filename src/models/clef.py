@@ -1,8 +1,9 @@
 """Clef adapter: route and grade as decision (choice) questions.
 
-Clef answers up to 64 typed questions per call, so evaluate() batches
-route+grade for one item into a single request; route()/grade() remain
-available as single-question calls.
+By default route and grade are asked in separate requests (variants are
+registered as "clef" / "clef-flash"). The bundled variants
+("clef-bundled" / "clef-flash-bundled") keep the original behavior of
+asking both questions in a single call, which halves the call count.
 """
 
 from __future__ import annotations
@@ -29,6 +30,7 @@ ROUTE_QUESTION: dict = {
         "answered": "The learner answers the bot's question, in English or in Spanish.",
         "confused": "The learner is confused: asks what a word means or says they do not understand.",
         "needs_help": "The learner asks for help or reports that something does not work.",
+        "account_request": "The learner asks about progress, certificates, their account or the platform.",
         "off_topic": "The message is unrelated to the bot's question.",
     },
 }
@@ -53,11 +55,26 @@ def grade_question(expected_pattern: str) -> dict:
 class ClefAdapter(Adapter):
     tasks = frozenset({ROUTE, GRADE})
 
-    def __init__(self, name: str, client: "WorkersAIClient") -> None:
+    def __init__(
+        self,
+        name: str,
+        client: "WorkersAIClient",
+        *,
+        bundled: bool = False,
+    ) -> None:
         self.name = name
-        self.model_id = MODEL_IDS[name]
-        self.selector = _SELECTORS[name]
+        self.model_id = MODEL_IDS[name.removesuffix("-bundled")]
+        self.selector = _SELECTORS[name.removesuffix("-bundled")]
         self.client = client
+        self.bundled = bundled
+
+    @property
+    def settings(self) -> dict:
+        return {
+            "provider": "cloudflare-workers",
+            "model": self.model_id,
+            "bundled_questions": self.bundled,
+        }
 
     def _state(self, item: "Item") -> dict:
         state = {
@@ -97,6 +114,7 @@ class ClefAdapter(Adapter):
             probabilities=answer.get("probabilities"),
             raw=call.raw,
             latency_ms=call.latency_ms,
+            total_latency_ms=call.total_latency_ms,
             usage=call.usage,
             error=None if prediction else f"missing_answer:{question_id}",
             extras={"confidence": answer.get("confidence")},
@@ -114,7 +132,10 @@ class ClefAdapter(Adapter):
         return self._to_result(item, GRADE, "grade", call.raw.get("answers") or {}, call)
 
     def evaluate(self, item: "Item", tasks: list[str]) -> dict[str, TaskResult]:
-        """Batch every requested question into one Clef call."""
+        """Default: one call per task (base Adapter behavior). Bundled
+        variants batch every requested question into one Clef call."""
+        if not self.bundled:
+            return super().evaluate(item, tasks)
         unsupported = [task for task in tasks if not self.supports(task)]
         if unsupported:
             raise ValueError(f"{self.name} does not support tasks {unsupported}")

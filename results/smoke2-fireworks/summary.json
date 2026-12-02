@@ -1,0 +1,84 @@
+{
+  "results_dir": "results/smoke2-fireworks",
+  "run_id": "smoke2-fireworks",
+  "date": "2026-12-02T02:23:06+00:00",
+  "git_commit": "b36424dddad9cdb1024e052cfac01bb3b5949146",
+  "calls_made": 20,
+  "stopped_early": false,
+  "metrics": {
+    "glm/extract": {
+      "n": 2,
+      "exact_match": 1.0,
+      "normalized_match": 1.0,
+      "latency_p50_ms": 749.5467709959485,
+      "latency_p95_ms": 772.5470774006681,
+      "parse_failure_rate": 0.0,
+      "error_rate": 0.0
+    },
+    "glm/grade": {
+      "n": 2,
+      "accuracy": 1.0,
+      "macro_f1": 1.0,
+      "brier": null,
+      "ece_10_bins": null,
+      "n_with_probabilities": 0,
+      "latency_p50_ms": 1366.9430000081775,
+      "latency_p95_ms": 1995.54908811333,
+      "parse_failure_rate": 0.0,
+      "error_rate": 0.0,
+      "mixed_n": 0,
+      "mixed_accuracy": null
+    },
+    "glm/route": {
+      "n": 6,
+      "accuracy": 1.0,
+      "macro_f1": 1.0,
+      "brier": null,
+      "ece_10_bins": null,
+      "n_with_probabilities": 0,
+      "latency_p50_ms": 862.3706455036881,
+      "latency_p95_ms": 1215.6415310018929,
+      "parse_failure_rate": 0.0,
+      "error_rate": 0.0,
+      "mixed_n": 0,
+      "mixed_accuracy": null
+    },
+    "glm-logprobs/extract": {
+      "n": 2,
+      "exact_match": 1.0,
+      "normalized_match": 1.0,
+      "latency_p50_ms": 904.2304999966291,
+      "latency_p95_ms": 1132.720699992933,
+      "parse_failure_rate": 0.0,
+      "error_rate": 0.0
+    },
+    "glm-logprobs/grade": {
+      "n": 2,
+      "accuracy": 1.0,
+      "macro_f1": 1.0,
+      "brier": 0.0,
+      "ece_10_bins": 0.0,
+      "n_with_probabilities": 2,
+      "latency_p50_ms": 717.8992295011994,
+      "latency_p95_ms": 722.8151235562109,
+      "parse_failure_rate": 0.0,
+      "error_rate": 0.0,
+      "mixed_n": 0,
+      "mixed_accuracy": null
+    },
+    "glm-logprobs/route": {
+      "n": 6,
+      "accuracy": 1.0,
+      "macro_f1": 1.0,
+      "brier": 0.0,
+      "ece_10_bins": 0.0,
+      "n_with_probabilities": 6,
+      "latency_p50_ms": 773.6194579993025,
+      "latency_p95_ms": 1073.47325000228,
+      "parse_failure_rate": 0.0,
+      "error_rate": 0.0,
+      "mixed_n": 0,
+      "mixed_accuracy": null
+    }
+  }
+}

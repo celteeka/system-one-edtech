@@ -26,7 +26,8 @@ class TaskResult:
     prediction: str | None = None
     probabilities: dict[str, float] | None = None
     raw: dict = field(default_factory=dict)
-    latency_ms: float | None = None
+    latency_ms: float | None = None  # successful attempt only
+    total_latency_ms: float | None = None  # including retries and backoff
     usage: dict = field(default_factory=dict)
     error: str | None = None
     extras: dict = field(default_factory=dict)
@@ -39,6 +40,11 @@ class Adapter:
     name: str = ""
     model_id: str = ""
     tasks: frozenset[str] = frozenset()
+
+    @property
+    def settings(self) -> dict:
+        """Request settings used for every call; recorded in results."""
+        return {"model": self.model_id}
 
     def supports(self, task: str) -> bool:
         return task in self.tasks

@@ -1,0 +1,41 @@
+{
+  "run_id": "smoke2-fireworks",
+  "date": "2026-12-02T02:23:06+00:00",
+  "git_commit": "b36424dddad9cdb1024e052cfac01bb3b5949146",
+  "models": [
+    {
+      "name": "glm",
+      "model_id": "accounts/fireworks/models/glm-5p3",
+      "observed_model": "accounts/fireworks/models/glm-5p3",
+      "settings": {
+        "provider": "fireworks",
+        "model": "accounts/fireworks/models/glm-5p3",
+        "temperature": 0.0,
+        "response_format": "json_object",
+        "logprobs": false,
+        "top_logprobs": null,
+        "reasoning_effort": "low"
+      }
+    },
+    {
+      "name": "glm-logprobs",
+      "model_id": "accounts/fireworks/models/glm-5p3",
+      "observed_model": "accounts/fireworks/models/glm-5p3",
+      "settings": {
+        "provider": "fireworks",
+        "model": "accounts/fireworks/models/glm-5p3",
+        "temperature": 0.0,
+        "response_format": null,
+        "logprobs": true,
+        "top_logprobs": 5,
+        "reasoning_effort": "low"
+      }
+    }
+  ],
+  "data_file": "smoke.jsonl",
+  "item_count": 6,
+  "max_calls": 20,
+  "calls_made": 20,
+  "rows_written": 20,
+  "stopped_early": false
+}

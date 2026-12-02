@@ -2,10 +2,10 @@
 
 Usage:
     uv run python -m src.run --models clef,clef-flash,clairic,clairic-flash,glm \
-        --data data/smoke.jsonl --run-id smoke --max-calls 30
+        --data data/core.jsonl --run-id core --max-calls 50
 
 To resume a crashed run without re-spending calls:
-    uv run python -m src.run --append --models clairic,glm --run-id smoke \
+    uv run python -m src.run --append --models clairic,glm --run-id core \
         --max-calls 17 --calls-already 13
 """
 
@@ -18,10 +18,16 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-from src.client import APIError, BudgetExceeded, WorkersAIClient
+from src.client import (
+    APIError,
+    BudgetExceeded,
+    CallBudget,
+    FireworksClient,
+    WorkersAIClient,
+)
 from src.config import load_env, require_env
 from src.dataset import load_items, tasks_for_item
-from src.models import build_registry
+from src.models import GLM_MODELS, WORKERS_MODELS, build_registry
 from src.models.base import TaskResult
 
 DEFAULT_MODELS = "clef,clef-flash,clairic,clairic-flash,glm"
@@ -45,7 +51,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--models",
         default=DEFAULT_MODELS,
-        help="comma-separated adapter names (default: the five smoke models)",
+        help="comma-separated adapter names (default: clef,clef-flash,clairic,clairic-flash,glm)",
     )
     parser.add_argument("--data", default="data/smoke.jsonl")
     parser.add_argument(
@@ -58,7 +64,16 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--max-calls",
         type=int,
         default=50,
-        help="hard budget guard: stop this invocation at this many API calls",
+        help="hard budget guard: stop this invocation at this many API calls, "
+        "counted across all providers",
+    )
+    parser.add_argument(
+        "--glm-provider",
+        choices=("fireworks", "workers"),
+        default="fireworks",
+        help="transport for the glm/glm-logprobs baseline: fireworks "
+        "(accounts/fireworks/models/glm-5p3, default) or workers "
+        "(@cf/zai-org/glm-5.3)",
     )
     parser.add_argument(
         "--append",
@@ -77,25 +92,44 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     load_env()
-    account_id = require_env("CLOUDFLARE_ACCOUNT_ID")
-    api_token = require_env("CLOUDFLARE_API_TOKEN")
+
+    model_names = [name.strip() for name in args.models.split(",") if name.strip()]
+    known = WORKERS_MODELS | GLM_MODELS
+    unknown = [name for name in model_names if name not in known]
+    if unknown:
+        print(
+            f"Unknown models: {unknown}; available: {sorted(known)}",
+            file=sys.stderr,
+        )
+        return 2
+
+    # Only require the credentials of the providers actually in use.
+    budget = CallBudget(args.max_calls)
+    uses_glm = any(name in GLM_MODELS for name in model_names)
+    needs_workers = any(name in WORKERS_MODELS for name in model_names) or (
+        uses_glm and args.glm_provider == "workers"
+    )
+    needs_fireworks = uses_glm and args.glm_provider == "fireworks"
+    workers_client = None
+    fireworks_client = None
+    if needs_workers:
+        workers_client = WorkersAIClient(
+            require_env("CLOUDFLARE_ACCOUNT_ID"),
+            require_env("CLOUDFLARE_API_TOKEN"),
+            budget=budget,
+        )
+    if needs_fireworks:
+        fireworks_client = FireworksClient(
+            require_env("FIREWORKS_API_KEY"),
+            budget=budget,
+        )
+    registry = build_registry(workers_client, fireworks_client, glm_provider=args.glm_provider)
 
     run_id = args.run_id or datetime.now(timezone.utc).strftime("run-%Y%m%d-%H%M%S")
     out_dir = Path(args.out) if args.out else Path("results") / run_id
     out_dir.mkdir(parents=True, exist_ok=True)
 
     items = load_items(args.data)
-    client = WorkersAIClient(account_id, api_token, max_calls=args.max_calls)
-    registry = build_registry(client)
-
-    model_names = [name.strip() for name in args.models.split(",") if name.strip()]
-    unknown = [name for name in model_names if name not in registry]
-    if unknown:
-        print(
-            f"Unknown models: {unknown}; available: {sorted(registry)}",
-            file=sys.stderr,
-        )
-        return 2
 
     results_path = out_dir / "results.jsonl"
     existing_rows: list[dict] = []
@@ -122,7 +156,7 @@ def main(argv: list[str] | None = None) -> int:
                 tasks = [
                     task
                     for task in tasks_for_item(item)
-                    if adapter.supports(task) and task not in done
+                    if task in adapter.tasks and task not in done
                 ]
                 if not tasks:
                     print(f"  {item.id} [skip: already complete]")
@@ -132,7 +166,7 @@ def main(argv: list[str] | None = None) -> int:
                 except BudgetExceeded:
                     print(
                         f"BUDGET: stopping before {model_name}/{item.id} "
-                        f"({client.calls_made} calls made)"
+                        f"({budget.calls_made} calls made)"
                     )
                     stopped_early = True
                     break
@@ -150,7 +184,9 @@ def main(argv: list[str] | None = None) -> int:
                 for task in tasks:
                     result = results[task]
                     if model_name not in observed_models:
-                        raw_model = result.raw.get("model") if isinstance(result.raw, dict) else None
+                        raw_model = (
+                            result.raw.get("model") if isinstance(result.raw, dict) else None
+                        )
                         if raw_model:
                             observed_models[model_name] = str(raw_model)
                     row = {
@@ -160,15 +196,19 @@ def main(argv: list[str] | None = None) -> int:
                         "task": task,
                         "item_id": item.id,
                         "question_kind": item.question_kind,
+                        "language": item.language,
                         "tags": list(item.tags),
+                        "secondary_route": item.secondary_route,
                         "gold": getattr(item, _GOLD_FIELD[task]),
                         "prediction": result.prediction,
                         "probabilities": result.probabilities,
                         "latency_ms": result.latency_ms,
+                        "latency_total_ms": result.total_latency_ms,
+                        "attempts": result.attempts,
                         "usage": result.usage,
                         "error": result.error,
                         "extras": result.extras,
-                        "attempts": result.attempts,
+                        "request_settings": adapter.settings,
                         "raw": result.raw,
                     }
                     out.write(json.dumps(row, ensure_ascii=False) + "\n")
@@ -196,6 +236,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         if observed_models.get(name):
             entry["observed_model"] = observed_models[name]
+        entry["settings"] = registry[name].settings
 
     manifest = {
         "run_id": run_id,
@@ -205,15 +246,18 @@ def main(argv: list[str] | None = None) -> int:
         "data_file": Path(args.data).name,
         "item_count": len(items),
         "max_calls": args.calls_already + args.max_calls,
-        "calls_made": args.calls_already + client.calls_made,
+        "calls_made": args.calls_already + budget.calls_made,
         "rows_written": len(existing_rows) + rows_written,
         "stopped_early": stopped_early,
     }
     (out_dir / "manifest.json").write_text(
         json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
     )
-    client.close()
-    print(f"Wrote {rows_written} rows, {client.calls_made} API calls -> {out_dir}")
+    if workers_client:
+        workers_client.close()
+    if fireworks_client:
+        fireworks_client.close()
+    print(f"Wrote {rows_written} rows, {budget.calls_made} API calls -> {out_dir}")
     if stopped_early:
         print("WARNING: run stopped early at the --max-calls budget; results are partial.")
     return 0

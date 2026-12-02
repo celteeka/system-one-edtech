@@ -1,10 +1,14 @@
 """GLM-5.3 adapter: the same three tasks via prompts asking for JSON.
 
-The base variant ("glm") uses response_format json_object; parse failures
-are recorded as failures, never silently retried. The schema shows logprobs
-support, so a second variant ("glm-logprobs") asks for the bare label word
-and derives label probabilities from the first generated token's
-top_logprobs. It is registered but not part of the default smoke run.
+The baseline runs on Fireworks (OpenAI-compatible chat completions) because
+GLM is not available on the Cloudflare Workers Free plan; the transport stays
+pluggable, so the same adapter can point back at Workers AI
+(@cf/zai-org/glm-5.3) — both speak the OpenAI chat-completions shape.
+
+The base variant ("glm") uses response_format json_object; parse failures are
+recorded as failures, never silently retried. The logprobs variant
+("glm-logprobs") asks for the bare label word and derives label probabilities
+from the first generated token's top_logprobs.
 """
 
 from __future__ import annotations
@@ -17,15 +21,14 @@ from src.models.base import Adapter, TaskResult
 from src.tasks import EXTRACT, GRADE, LABELS, ROUTE
 
 if TYPE_CHECKING:
-    from src.client import CallResult, WorkersAIClient
+    from src.client import CallResult, FireworksClient, WorkersAIClient
     from src.dataset import Item
 
-MODEL_ID = "@cf/zai-org/glm-5.3"
-# The schema default is "max" and reasoning cannot be disabled entirely;
-# "low" is the realistic deployment choice for chat-turn classification.
-# Flip this constant to change it for every GLM call.
-REASONING_EFFORT = "low"
-TOP_LOGPROBS = 20
+FIREWORKS_MODEL_ID = "accounts/fireworks/models/glm-5p3"
+WORKERS_MODEL_ID = "@cf/zai-org/glm-5.3"
+# Confirmed by the researcher: Fireworks takes the OpenAI-style parameter.
+REASONING_PARAM: dict = {"reasoning_effort": "low"}
+TOP_LOGPROBS = 5
 
 SYSTEM_JSON = (
     "You are a careful assistant for an English course for Spanish speakers. "
@@ -46,6 +49,7 @@ Labels:
 - answered: the learner answers the bot's question, in English or in Spanish
 - confused: the learner is confused, e.g. asks what a word means or says they do not understand
 - needs_help: the learner asks for help or reports that something does not work
+- account_request: the learner asks about progress, certificates, their account or the platform
 - off_topic: the message is unrelated to the bot's question
 """
 
@@ -104,7 +108,7 @@ def label_probabilities_from_logprobs(
     for position in content_logprobs[:max_positions]:
         masses = {label: 0.0 for label in labels}
         for candidate in position.get("top_logprobs") or []:
-            token = str(candidate.get("token") or "").strip().strip("\"'`.,").casefold()
+            token = str(candidate.get("token") or "").strip().strip("\"'`,.").casefold()
             if not token:
                 continue
             matches = [
@@ -120,33 +124,64 @@ def label_probabilities_from_logprobs(
     return None
 
 
+def _reasoning_info(choice: dict) -> dict:
+    """Where the model's reasoning came back, so results can record it."""
+    message = choice.get("message") or {}
+    reasoning_content = message.get("reasoning_content")
+    if reasoning_content:
+        return {
+            "reasoning_in": "reasoning_content",
+            "reasoning_chars": len(str(reasoning_content)),
+        }
+    content = str(message.get("content") or "")
+    if "<think>" in content:
+        return {"reasoning_in": "content", "reasoning_chars": len(content)}
+    return {"reasoning_in": None, "reasoning_chars": 0}
+
+
 class GLMAdapter(Adapter):
     tasks = frozenset({ROUTE, EXTRACT, GRADE})
 
     def __init__(
         self,
-        client: "WorkersAIClient",
+        client: "FireworksClient | WorkersAIClient",
         *,
         name: str = "glm",
+        model_id: str = FIREWORKS_MODEL_ID,
+        provider: str = "fireworks",
         use_logprobs: bool = False,
     ) -> None:
         self.name = name
-        self.model_id = MODEL_ID
+        self.model_id = model_id
+        self.provider = provider
         self.client = client
         self.use_logprobs = use_logprobs
+
+    @property
+    def settings(self) -> dict:
+        return {
+            "provider": self.provider,
+            "model": self.model_id,
+            "temperature": 0.0,
+            "response_format": None if self.use_logprobs else "json_object",
+            "logprobs": self.use_logprobs,
+            "top_logprobs": TOP_LOGPROBS if self.use_logprobs else None,
+            **REASONING_PARAM,
+        }
 
     def _chat(
         self, system: str, user: str, *, want_logprobs: bool
     ) -> tuple[str | None, dict, "CallResult"]:
         """One chat completion; returns (content, choice, call)."""
         payload: dict = {
+            "model": self.model_id,
             "messages": [
                 {"role": "system", "content": system},
                 {"role": "user", "content": user},
             ],
             "temperature": 0.0,
-            "reasoning_effort": REASONING_EFFORT,
         }
+        payload.update(REASONING_PARAM)
         if want_logprobs:
             payload["logprobs"] = True
             payload["top_logprobs"] = TOP_LOGPROBS
@@ -181,11 +216,12 @@ class GLMAdapter(Adapter):
                 probabilities=probabilities,
                 raw=call.raw,
                 latency_ms=call.latency_ms,
+                total_latency_ms=call.total_latency_ms,
                 usage=call.usage,
                 error=None
                 if ok
                 else f"parse_failure: expected one of {list(labels)}, got {label[:60]!r}",
-                extras={"finish_reason": choice.get("finish_reason")},
+                extras={"finish_reason": choice.get("finish_reason"), **_reasoning_info(choice)},
                 attempts=call.attempts,
             )
 
@@ -201,8 +237,9 @@ class GLMAdapter(Adapter):
             item_id=item.id,
             raw=call.raw,
             latency_ms=call.latency_ms,
+            total_latency_ms=call.total_latency_ms,
             usage=call.usage,
-            extras={"finish_reason": choice.get("finish_reason")},
+            extras={"finish_reason": choice.get("finish_reason"), **_reasoning_info(choice)},
             attempts=call.attempts,
         )
         try:
@@ -232,14 +269,17 @@ class GLMAdapter(Adapter):
         )
 
     def grade(self, item: "Item") -> TaskResult:
-        if not item.expected_pattern:
-            raise ValueError(f"{self.name}: item {item.id} has no expected_pattern to grade")
+        if item.gold_grade is None:
+            raise ValueError(
+                f"{self.name}: item {item.id} has no grade to assess "
+                "(gold_grade is null)"
+            )
         return self._classify(
             item,
             GRADE,
             GRADE_INSTRUCTIONS.format(
                 bot_question=item.bot_question,
-                expected_pattern=item.expected_pattern,
+                expected_pattern=item.expected_pattern or "",
                 learner_message=item.learner_message,
             ),
             LABELS[GRADE],
@@ -263,8 +303,9 @@ class GLMAdapter(Adapter):
             item_id=item.id,
             raw=call.raw,
             latency_ms=call.latency_ms,
+            total_latency_ms=call.total_latency_ms,
             usage=call.usage,
-            extras={"finish_reason": choice.get("finish_reason")},
+            extras={"finish_reason": choice.get("finish_reason"), **_reasoning_info(choice)},
             attempts=call.attempts,
         )
         try:

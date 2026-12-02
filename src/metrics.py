@@ -3,7 +3,9 @@
 Usage:
     uv run python -m src.metrics --results results/<run-id>
 
-Prints a table and writes summary.json next to results.jsonl.
+Prints tables and writes summary.json next to results.jsonl. Latency
+percentiles use the successful attempt's latency (latency_ms); the
+total-including-retries is kept per row as latency_total_ms.
 """
 
 from __future__ import annotations
@@ -31,6 +33,27 @@ def normalize_text(value: object) -> str:
     text = unicodedata.normalize("NFKC", str(value)).casefold().strip()
     text = text.strip(_PUNCT)
     return re.sub(r"\s+", " ", text)
+
+
+def _digits(value: object) -> str:
+    return re.sub(r"\D", "", str(value))
+
+
+def values_match(prediction: str | None, gold: str | None) -> bool:
+    """Normalized extraction match.
+
+    None vs None is a match (the model correctly found no value). Digit-only
+    golds (zip codes) also match when the digits agree, so "94 402" matches
+    "94402"; the gold keeps leading zeros as a string.
+    """
+    if prediction is None and gold is None:
+        return True
+    if prediction is None or gold is None:
+        return False
+    if normalize_text(prediction) == normalize_text(gold):
+        return True
+    gold_digits = _digits(gold)
+    return bool(gold_digits) and gold_digits == _digits(prediction)
 
 
 def accuracy(golds: list[str], preds: list[str | None]) -> float:
@@ -133,6 +156,7 @@ def classification_metrics(rows: list[dict], labels: tuple[str, ...]) -> dict:
     probs = [row.get("probabilities") for row in rows]
     errors = [row.get("error") for row in rows]
     latencies = [row["latency_ms"] for row in rows if row.get("latency_ms") is not None]
+    mixed_rows = [row for row in rows if "mixed" in (row.get("tags") or ())]
     return {
         "n": len(rows),
         "accuracy": accuracy(golds, preds),
@@ -144,6 +168,12 @@ def classification_metrics(rows: list[dict], labels: tuple[str, ...]) -> dict:
         "latency_p95_ms": percentile(latencies, 0.95),
         "parse_failure_rate": parse_failure_rate(errors),
         "error_rate": error_rate(errors),
+        "mixed_n": len(mixed_rows),
+        "mixed_accuracy": (
+            accuracy([row["gold"] for row in mixed_rows], [row.get("prediction") for row in mixed_rows])
+            if mixed_rows
+            else None
+        ),
     }
 
 
@@ -153,10 +183,12 @@ def extraction_metrics(rows: list[dict]) -> dict:
     errors = [row.get("error") for row in rows]
     latencies = [row["latency_ms"] for row in rows if row.get("latency_ms") is not None]
     n = len(rows) or 1
-    exact = sum(1 for g, p in zip(golds, preds) if p is not None and str(p) == str(g))
-    normalized = sum(
-        1 for g, p in zip(golds, preds) if p is not None and normalize_text(p) == normalize_text(g)
+    exact = sum(
+        1
+        for gold, pred in zip(golds, preds)
+        if (pred is None and gold is None) or (pred is not None and gold is not None and str(pred) == str(gold))
     )
+    normalized = sum(1 for gold, pred in zip(golds, preds) if values_match(pred, gold))
     return {
         "n": len(rows),
         "exact_match": exact / n,
@@ -181,9 +213,19 @@ def _fmt(value: object, width: int = 8) -> str:
 
 def _print_table(title: str, header: list[str], rows: list[list[object]]) -> None:
     print(f"\n{title}")
-    print("  ".join(column.ljust(12) if i == 0 else column.rjust(12) for i, column in enumerate(header)))
+    print(
+        "  ".join(
+            column.ljust(13) if i == 0 else column.rjust(11)
+            for i, column in enumerate(header)
+        )
+    )
     for row in rows:
-        print("  ".join(str(cell).ljust(12) if i == 0 else _fmt(cell) for i, cell in enumerate(row)))
+        print(
+            "  ".join(
+                str(cell).ljust(13) if i == 0 else _fmt(cell, 11)
+                for i, cell in enumerate(row)
+            )
+        )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -261,6 +303,8 @@ def main(argv: list[str] | None = None) -> int:
                     metrics["n"],
                     metrics["accuracy"],
                     metrics["macro_f1"],
+                    metrics["mixed_n"],
+                    metrics["mixed_accuracy"],
                     metrics["brier"],
                     metrics["ece_10_bins"],
                     metrics["latency_p50_ms"],
@@ -273,12 +317,36 @@ def main(argv: list[str] | None = None) -> int:
 
     _print_table(
         "Classification (route, grade)",
-        ["model/task", "n", "accuracy", "macro_f1", "brier", "ece", "p50_ms", "p95_ms", "parse", "err"],
+        [
+            "model/task",
+            "task",
+            "n",
+            "accuracy",
+            "macro_f1",
+            "mixed_n",
+            "mixed_acc",
+            "brier",
+            "ece",
+            "p50_ms",
+            "p95_ms",
+            "parse",
+            "err",
+        ],
         class_rows,
     )
     _print_table(
         "Extraction",
-        ["model/task", "task", "n", "exact", "normalized", "p50_ms", "p95_ms", "parse", "err"],
+        [
+            "model/task",
+            "task",
+            "n",
+            "exact",
+            "normalized",
+            "p50_ms",
+            "p95_ms",
+            "parse",
+            "err",
+        ],
         extract_rows,
     )
     if manifest.get("calls_made") is not None:

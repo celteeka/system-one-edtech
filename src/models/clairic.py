@@ -51,6 +51,10 @@ class ClairicAdapter(Adapter):
         self.selector = _SELECTORS[name]
         self.client = client
 
+    @property
+    def settings(self) -> dict:
+        return {"provider": "cloudflare-workers", "model": self.model_id}
+
     def extract(self, item: "Item") -> TaskResult:
         call = self.client.run(
             self.model_id,
@@ -75,6 +79,7 @@ class ClairicAdapter(Adapter):
             probabilities=None,
             raw=call.raw,
             latency_ms=call.latency_ms,
+            total_latency_ms=call.total_latency_ms,
             usage=call.usage,
             error=error,
             extras={key: answer[key] for key in _EXTRA_KEYS if key in answer},
