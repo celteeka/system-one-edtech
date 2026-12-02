@@ -9,6 +9,7 @@ from pathlib import Path
 from src.tasks import (
     EXTRACT,
     GRADE,
+    HAS_ANSWER,
     LABELS,
     LANGUAGES,
     ROUTE,
@@ -28,19 +29,31 @@ class Item:
     language: str = "en"  # en | es | mixed
     expected_pattern: str | None = None  # lesson only
     gold_value: str | None = None  # survey only; null when not given
-    gold_grade: str | None = None  # lesson only; null when not an answer
+    gold_grade: str | None = None  # lesson only; null when no answer inside
     secondary_route: str | None = None  # second intent of a mixed item
     tags: tuple[str, ...] = ()
 
+    @property
+    def has_answer_gold(self) -> str:
+        """Derived gold for the has_answer task: yes iff the turn carries an
+        answer (answered is the gold route or the secondary route).
+
+        previous_question turns count as yes for routing consistency (the
+        learner is answering, just the wrong/previous question) even though
+        their gold_value stays null.
+        """
+        answered = self.gold_route == "answered" or self.secondary_route == "answered"
+        return "yes" if answered else "no"
+
 
 def tasks_for_item(item: Item) -> list[str]:
-    """Route applies to every learner message; extract to every survey item
-    (the model may have to return null); grade only to lesson items that are
-    actually answers (non-null gold_grade)."""
-    tasks = [ROUTE]
-    if item.question_kind == "survey":
+    """Route and has_answer apply to every learner message. Extract and grade
+    run on every item with a non-null gold, so they are measured
+    independently of routing errors."""
+    tasks = [ROUTE, HAS_ANSWER]
+    if item.question_kind == "survey" and item.gold_value is not None:
         tasks.append(EXTRACT)
-    elif item.gold_grade is not None:
+    elif item.question_kind == "lesson" and item.gold_grade is not None:
         tasks.append(GRADE)
     return tasks
 
@@ -117,17 +130,23 @@ def _build(path: str | Path, line_no: int, data: dict) -> Item:
     else:
         if not item.expected_pattern:
             raise ValueError(f"{where}: lesson items need expected_pattern")
-        if gold_route == "answered":
-            # An answer must be graded.
+        carries_answer = gold_route == "answered" or (
+            item.secondary_route == "answered"
+        )
+        if carries_answer:
+            # The turn contains an answer (even inside a help/account turn):
+            # the answer is kept, so it must be graded.
             if item.gold_grade not in LABELS[GRADE]:
                 raise ValueError(
-                    f"{where}: lesson items with gold_route 'answered' need a "
-                    f"gold_grade from {LABELS[GRADE]}, got {item.gold_grade!r}"
+                    f"{where}: lesson items whose route or secondary route is "
+                    f"'answered' need a gold_grade from {LABELS[GRADE]}, got "
+                    f"{item.gold_grade!r}"
                 )
         elif item.gold_grade is not None:
-            # Grade is N/A for non-answers.
+            # No answer inside: grade is null (extract/grade never run).
             raise ValueError(
-                f"{where}: lesson items with gold_route {gold_route!r} must have "
+                f"{where}: lesson items with no answer inside (gold_route "
+                f"{gold_route!r}, secondary {item.secondary_route!r}) must have "
                 "gold_grade null"
             )
     return item

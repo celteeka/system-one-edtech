@@ -200,6 +200,52 @@ def extraction_metrics(rows: list[dict]) -> dict:
     }
 
 
+# --- pipeline score -------------------------------------------------------
+
+
+def _step_correct(row: dict) -> bool:
+    """One step of the end-to-end pipeline is correct."""
+    if row.get("error"):
+        return False
+    if row["task"] == EXTRACT:
+        return values_match(row.get("prediction"), row["gold"])
+    return row.get("prediction") == row["gold"]
+
+
+def pipeline_metrics(rows: list[dict]) -> dict | None:
+    """End-to-end score per model: route -> (if has_answer) extract/grade.
+
+    A turn counts as correct only when every step the model ran for it is
+    correct (route, has_answer, and extract/grade where the item has a
+    non-null gold). Models without route rows (e.g. clairic) have no
+    pipeline; returns None for them.
+    """
+    if not any(row["task"] == "route" for row in rows):
+        return None
+    by_item: dict[str, list[dict]] = defaultdict(list)
+    for row in rows:
+        by_item[row["item_id"]].append(row)
+    total = 0
+    correct = 0
+    mixed_total = 0
+    mixed_correct = 0
+    for item_rows in by_item.values():
+        turn_ok = all(_step_correct(row) for row in item_rows)
+        total += 1
+        correct += 1 if turn_ok else 0
+        if any("mixed" in (row.get("tags") or ()) for row in item_rows):
+            mixed_total += 1
+            mixed_correct += 1 if turn_ok else 0
+    return {
+        "n_turns": total,
+        "pipeline_accuracy": correct / total if total else float("nan"),
+        "mixed_n_turns": mixed_total,
+        "mixed_pipeline_accuracy": (
+            mixed_correct / mixed_total if mixed_total else None
+        ),
+    }
+
+
 # --- CLI ------------------------------------------------------------------
 
 
@@ -274,11 +320,15 @@ def main(argv: list[str] | None = None) -> int:
         "calls_made": manifest.get("calls_made"),
         "stopped_early": manifest.get("stopped_early"),
         "metrics": {},
+        "pipeline": {},
     }
 
     class_rows: list[list[object]] = []
     extract_rows: list[list[object]] = []
+    pipeline_rows: list[list[object]] = []
+    by_model: dict[str, list[dict]] = defaultdict(list)
     for (model, task), group in sorted(groups.items()):
+        by_model[model].extend(group)
         if task == EXTRACT:
             metrics = extraction_metrics(group)
             extract_rows.append(
@@ -315,6 +365,21 @@ def main(argv: list[str] | None = None) -> int:
             )
         summary["metrics"][f"{model}/{task}"] = metrics
 
+    for model in sorted(by_model):
+        pipeline = pipeline_metrics(by_model[model])
+        if pipeline is None:
+            continue
+        pipeline_rows.append(
+            [
+                model,
+                pipeline["n_turns"],
+                pipeline["pipeline_accuracy"],
+                pipeline["mixed_n_turns"],
+                pipeline["mixed_pipeline_accuracy"],
+            ]
+        )
+        summary["pipeline"][model] = pipeline
+
     _print_table(
         "Classification (route, grade)",
         [
@@ -348,6 +413,11 @@ def main(argv: list[str] | None = None) -> int:
             "err",
         ],
         extract_rows,
+    )
+    _print_table(
+        "Pipeline (a turn is correct only if every step it ran is correct)",
+        ["model", "n_turns", "accuracy", "mixed_n", "mixed_acc"],
+        pipeline_rows,
     )
     if manifest.get("calls_made") is not None:
         print(f"\nAPI calls made: {manifest['calls_made']}")

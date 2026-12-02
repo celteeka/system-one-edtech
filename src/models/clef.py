@@ -1,9 +1,9 @@
-"""Clef adapter: route and grade as decision (choice) questions.
+"""Clef adapter: route, has_answer and grade as decision questions.
 
-By default route and grade are asked in separate requests (variants are
-registered as "clef" / "clef-flash"). The bundled variants
-("clef-bundled" / "clef-flash-bundled") keep the original behavior of
-asking both questions in a single call, which halves the call count.
+By default each task is asked in its own request (variants are registered as
+"clef" / "clef-flash"). The bundled variants ("clef-bundled" /
+"clef-flash-bundled") keep the original behavior of asking route+grade in a
+single call; has_answer is always its own call.
 """
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from src.models.base import Adapter, TaskResult
-from src.tasks import GRADE, ROUTE
+from src.tasks import GRADE, HAS_ANSWER, HAS_ANSWER_LABELS, ROUTE
 
 if TYPE_CHECKING:
     from src.client import CallResult, WorkersAIClient
@@ -35,6 +35,22 @@ ROUTE_QUESTION: dict = {
     },
 }
 
+# A noul is Clef's yes/no question type: it returns the probability that the
+# answer is yes, which maps directly onto the has_answer task.
+HAS_ANSWER_QUESTION: dict = {
+    "type": "noul",
+    "instructions": (
+        "Does the learner's message contain an answer to the bot's question? "
+        "An answer to the previous question also counts. Confusion, help "
+        "requests, account or platform requests, and unrelated messages do "
+        "not count."
+    ),
+    "criteria": {
+        "true": "The message answers the bot's question or the question before it, in English or in Spanish.",
+        "false": "The message does not answer: it is confusion, a help request, an account request, or off-topic.",
+    },
+}
+
 
 def grade_question(expected_pattern: str) -> dict:
     return {
@@ -53,7 +69,7 @@ def grade_question(expected_pattern: str) -> dict:
 
 
 class ClefAdapter(Adapter):
-    tasks = frozenset({ROUTE, GRADE})
+    tasks = frozenset({ROUTE, HAS_ANSWER, GRADE})
 
     def __init__(
         self,
@@ -125,6 +141,32 @@ class ClefAdapter(Adapter):
         call = self._ask(item, {"route": ROUTE_QUESTION})
         return self._to_result(item, ROUTE, "route", call.raw.get("answers") or {}, call)
 
+    def has_answer(self, item: "Item") -> TaskResult:
+        """has_answer is always its own call, as a noul (yes/no) question."""
+        call = self._ask(item, {"has_answer": HAS_ANSWER_QUESTION})
+        answer = (call.raw.get("answers") or {}).get("has_answer") or {}
+        p_yes = answer.get("noul")
+        prediction = None
+        probabilities = None
+        if isinstance(p_yes, (int, float)):
+            prediction = "yes" if p_yes >= 0.5 else "no"
+            probabilities = {"yes": float(p_yes), "no": 1.0 - float(p_yes)}
+        return TaskResult(
+            model=self.name,
+            model_id=self.model_id,
+            task=HAS_ANSWER,
+            item_id=item.id,
+            prediction=prediction,
+            probabilities=probabilities,
+            raw=call.raw,
+            latency_ms=call.latency_ms,
+            total_latency_ms=call.total_latency_ms,
+            usage=call.usage,
+            error=None if prediction else "missing_answer:has_answer",
+            extras={"p_yes": p_yes},
+            attempts=call.attempts,
+        )
+
     def grade(self, item: "Item") -> TaskResult:
         if not item.expected_pattern:
             raise ValueError(f"{self.name}: item {item.id} has no expected_pattern to grade")
@@ -133,7 +175,8 @@ class ClefAdapter(Adapter):
 
     def evaluate(self, item: "Item", tasks: list[str]) -> dict[str, TaskResult]:
         """Default: one call per task (base Adapter behavior). Bundled
-        variants batch every requested question into one Clef call."""
+        variants batch route+grade into one Clef call; has_answer is always
+        asked in its own call."""
         if not self.bundled:
             return super().evaluate(item, tasks)
         unsupported = [task for task in tasks if not self.supports(task)]
@@ -141,13 +184,19 @@ class ClefAdapter(Adapter):
             raise ValueError(f"{self.name} does not support tasks {unsupported}")
         if GRADE in tasks and not item.expected_pattern:
             raise ValueError(f"{self.name}: item {item.id} has no expected_pattern to grade")
+        results: dict[str, TaskResult] = {}
+        batchable = [task for task in tasks if task in (ROUTE, GRADE)]
         questions: dict[str, dict] = {}
-        if ROUTE in tasks:
+        if ROUTE in batchable:
             questions["route"] = ROUTE_QUESTION
-        if GRADE in tasks:
+        if GRADE in batchable:
             questions["grade"] = grade_question(item.expected_pattern)
-        if not questions:
-            return {}
-        call = self._ask(item, questions)
-        answers = call.raw.get("answers") or {}
-        return {task: self._to_result(item, task, task, answers, call) for task in questions}
+        if questions:
+            call = self._ask(item, questions)
+            answers = call.raw.get("answers") or {}
+            results.update(
+                {task: self._to_result(item, task, task, answers, call) for task in questions}
+            )
+        if HAS_ANSWER in tasks:
+            results[HAS_ANSWER] = self.has_answer(item)
+        return results

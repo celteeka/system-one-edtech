@@ -65,34 +65,37 @@ uv run python -m src.run --append --models clairic,glm --run-id core \
 
 | File | What it does |
 | --- | --- |
-| `src/tasks.py` | Task names, label sets, route precedence (`needs_help` > `account_request` > `answered` > `confused` > `off_topic`). |
+| `src/tasks.py` | Task names (route, has_answer, extract, grade), label sets, route precedence (`needs_help` > `account_request` > `answered` > `confused` > `off_topic`). |
 | `src/config.py` | Loads `.env` into the environment without exposing values. |
 | `src/client.py` | HTTP clients with shared retry/budget/latency plumbing: `WorkersAIClient` (Cloudflare REST, per-model URL, `result`/`success` envelope) and `FireworksClient` (OpenAI-compatible chat completions, fixed URL). Retries 429/5xx **and transport errors** with backoff; records the successful attempt's latency plus total-with-retries; `CallBudget` counts attempts across providers. |
-| `src/dataset.py` | JSONL loader + validation (language, secondary_route/mixed tag, grade-null rules). `tasks_for_item()`: route always; extract for every survey item; grade only when `gold_grade` is non-null. |
+| `src/dataset.py` | JSONL loader + validation (language, secondary_route/mixed tag, answers-kept grade rules). `Item.has_answer_gold` derives the has_answer gold. `tasks_for_item()`: route and has_answer always; extract/grade only on items with a non-null gold (measured independently of routing errors). |
 | `src/models/base.py` | `TaskResult` (prediction, probabilities, raw, latencies, usage, error, extras, attempts) and the `Adapter` interface with `route`/`extract`/`grade`, a per-task default `evaluate()` and a `settings` property recorded in results. |
-| `src/models/clef.py` | Clef decision adapter; route criteria include `account_request`. Default: route and grade in **separate** requests; `clef-bundled` / `clef-flash-bundled` variants batch both questions into one call. |
+| `src/models/clef.py` | Clef decision adapter; route criteria include `account_request`. Default: route, has_answer and grade in **separate** requests (has_answer uses Clef's noul yes/no question type and yields {"yes": p, "no": 1-p}); `clef-bundled` / `clef-flash-bundled` variants batch route+grade into one call, with has_answer still on its own. |
 | `src/models/clairic.py` | Clairic extraction adapter. Keeps `confidence`, `p_null`, `guess`, `span`, `valid`, `failure_reason` in `extras`; zip questions get a `^\d{5}(-\d{4})?$` pattern hint. |
-| `src/models/glm.py` | GLM-5.3 baseline on a pluggable transport (Fireworks by default, Workers AI via `--glm-provider workers`). `response_format: json_object`, `temperature: 0`, `reasoning_effort: "low"`; records `finish_reason`, where reasoning appeared and reasoning tokens per call. Parse failures are recorded, never silently retried. `glm-logprobs` asks for the bare label and derives label probabilities from `top_logprobs` (5). |
+| `src/models/glm.py` | GLM-5.3 baseline on a pluggable transport (Fireworks by default, Workers AI via `--glm-provider workers`). Tasks: route, has_answer, extract, grade. `response_format: json_object`, `temperature: 0`, `reasoning_effort: "low"`; records `finish_reason`, where reasoning appeared and reasoning tokens per call. Parse failures are recorded, never silently retried. `glm-logprobs` asks for the bare label and derives label probabilities from `top_logprobs` (5). |
 | `src/run.py` | CLI: model selection, provider-aware credentials, shared budget, append/resume, manifest with settings. |
-| `src/metrics.py` | Accuracy, macro-F1, multiclass Brier, ECE (10 bins), p50/p95 latency (successful attempt), parse-failure rate; **mixed-item accuracy** reported separately; extraction exact + normalized match where None==None counts and zips compare digit-wise. |
-| `scripts/make_dataset.py` | Seeded, deterministic generator for `data/core.jsonl` (300 hand-templated items, no LLM). Self-validating: asserts the route/kind/language/mixed mix and runs the shared validator on the output. |
-| `data/smoke.jsonl` | 6 hand-written items; non-answer lesson turns have `gold_grade: null`. |
+| `src/metrics.py` | Accuracy, macro-F1, multiclass Brier, ECE (10 bins), p50/p95 latency (successful attempt), parse-failure rate; **mixed-item accuracy** reported separately; extraction exact + normalized match where None==None counts and zips compare digit-wise; **pipeline score** (route → if has_answer → extract/grade; a turn is correct only if every step it ran is correct). |
+| `scripts/make_dataset.py` | Seeded, deterministic generator for `data/core.jsonl` (300 hand-templated items, no LLM). Self-validating: asserts the route/kind/language/mixed/grade/has_answer mix and runs the shared validator on the output. |
+| `data/smoke.jsonl` | 9 hand-written items covering every labeling rule: clean answers, previous_question (null value), ALL-CAPS (correct), in_spanish, pure help, mixed help with a kept answer, confused. |
 | `data/core.jsonl` | The 300-item dataset (see `data/ANSWER_KEY.md`). |
 | `data/ANSWER_KEY.md` | Labeling rules: precedence, small_error vs wrong_structure, when `gold_value`/`gold_grade` are null, zip canonicalization. |
-| `tests/test_offline.py` | 30 offline tests: metrics math, dataset validation, adapters with fake clients, both HTTP clients over `httpx.MockTransport` (retry, budget sharing, truncation, envelope), dataset generator determinism. No API calls. |
+| `tests/test_offline.py` | 41 offline tests: metrics math (incl. None==None extraction matching, digit-wise zip match, mixed accuracy, has_answer Brier, pipeline score), dataset validation, adapters with fake clients (incl. has_answer calls and Clef noul parsing), both HTTP clients over `httpx.MockTransport` (retry, budget sharing, truncation, envelope), dataset generator determinism and Seb's labeling decisions. No API calls. |
 
 ## Model → task coverage
 
-| Model | route | extract | grade | Notes |
-| --- | --- | --- | --- | --- |
-| `clef` / `clef-flash` | yes | no | yes | separate route and grade requests by default. |
-| `clef-bundled` / `clef-flash-bundled` | yes | no | yes | route+grade in one call (half the calls; shared latency/usage). |
-| `clairic` / `clairic-flash` | no | yes | no | |
-| `glm` | yes | yes | yes | one call per task; Fireworks or Workers transport. |
-| `glm-logprobs` | yes (with probabilities) | yes (same as glm) | yes (with probabilities) | bare-label output; probabilities from `top_logprobs` (5); exercised on the Fireworks smoke run. |
+| Model | route | has_answer | extract | grade | Notes |
+| --- | --- | --- | --- | --- | --- |
+| `clef` / `clef-flash` | yes | yes (noul) | no | yes | separate requests by default. |
+| `clef-bundled` / `clef-flash-bundled` | yes | yes (own call) | no | yes | route+grade batched; has_answer always its own call. |
+| `clairic` / `clairic-flash` | no | no | yes | no | |
+| `glm` | yes | yes | yes | yes | one call per task; Fireworks or Workers transport. |
+| `glm-logprobs` | yes (with probabilities) | yes (with probabilities) | yes (same as glm) | yes (with probabilities) | bare-label output; probabilities from `top_logprobs` (5); exercised on the Fireworks smoke run. |
 
-Call cost per item: clef models 2 (route + grade) on graded lesson items,
-1 on route-only items; clairic 1; glm 1 per task.
+Call cost per item: clef models 3 on answered lesson turns (route, has_answer,
+grade), fewer elsewhere; clairic 1; glm 1 per task. For the full 300-item
+core.jsonl that is roughly: clef ~800, clairic ~160, glm ~800 calls — the
+lead sizes `--max-calls` accordingly (batched variants halve the clef
+route+grade share).
 
 ## Status of runs so far
 
@@ -101,16 +104,20 @@ Call cost per item: clef models 2 (route + grade) on graded lesson items,
   errors from the Cloudflare Workers Free plan (the baseline has since moved
   to Fireworks).
 - `results/smoke2-fireworks/` (brief 2, after Seb lifted the hold): `glm`
-  and `glm-logprobs` on `data/smoke.jsonl`, exactly 20 Fireworks calls, no
-  retries, no errors. All 20 predictions matched gold (route, grade and
-  extraction). Findings: `finish_reason: "stop"` on every call; no
-  `reasoning_content` field and clean `content` (see item 7 below);
+  and `glm-logprobs` on the pre-brief-3 `data/smoke.jsonl` (6 items), exactly
+  20 Fireworks calls, no retries, no errors. All 20 predictions matched gold
+  (route, grade and extraction). Findings: `finish_reason: "stop"` on every
+  call; no `reasoning_content` field and clean `content` (see item 7 below);
   `usage.completion_tokens_details.reasoning_tokens` present but **0 on all
   20 calls** — with `reasoning_effort: "low"` GLM-5.3 did no reasoning at
   all on these tiny classification turns (completion tokens averaged ~7).
   Prompt tokens averaged ~151 per call, total spend 3,152 tokens.
   Latency p50 ~800 ms, max ~2.1 s. The logprobs variant's derived
   probabilities were degenerate (1.0 on the predicted label) — see item 8.
+- Brief 3 made **zero** API calls (labeling changes only): ALL-CAPS →
+  `correct`, answers kept inside help/account turns, the new `has_answer`
+  task and the pipeline score. `data/core.jsonl` regenerated (summary in
+  ANSWER_KEY.md), `data/smoke.jsonl` extended to 9 items.
 
 ## Schema surprises and guesses (from brief 1, still true)
 
@@ -149,20 +156,28 @@ Call cost per item: clef models 2 (route + grade) on graded lesson items,
    those calibration numbers cautiously until a bigger, noisier sample
    exists.
 
-## Judgment calls worth reviewing (brief 2)
+## Judgment calls worth reviewing
 
+- **[Seb, brief 3]** ALL-CAPS with intact structure grades `correct`
+  (course/account-level setting in a real product; the benchmark uses
+  "correct"). Broken structure ("i live san mateo") stays `wrong_structure`.
+- **[Seb, brief 3]** Filler turns are `off_topic`; the product response is a
+  gentle re-ask, not a "wrong" verdict.
+- **[Seb, brief 3]** Answers inside help/account turns are kept: `gold_value`
+  / `gold_grade` are filled whenever route or secondary route is `answered`;
+  `has_answer` gold is derived the same way (220 yes / 80 no). Route
+  precedence still decides `gold_route`.
+- `previous_question` turns: `has_answer` gold `yes` (routing consistency),
+  but value null / grade `wrong_structure` — documented in ANSWER_KEY.md.
 - **Route precedence** implemented exactly as specified; the generator
   asserts gold ranks above secondary on all 45 mixed items.
-- **Grade is null for every non-answered lesson item**, including mixed
-  items whose gold route is needs_help/account_request even when the message
-  contains a good answer (see ANSWER_KEY.md).
 - **Extraction None==None is a match**, and zips compare digit-wise
   ("94 402" matches "94402"); spoken zips ("nine four four zero two") only
   match if the model converts them to digits.
-- **Filler turns are `off_topic`**, not `confused` (ANSWER_KEY.md).
-- **ALL-CAPS with intact structure grades `small_error`**.
-- `previous_question` turns route as `answered` but grade
-  `wrong_structure` / extract null.
+- **Pipeline score**: a turn is correct only if every step the model ran for
+  it is correct (route, has_answer, extract/grade where gold is non-null);
+  extraction steps count via the normalized match. Models without route rows
+  (clairic) have no pipeline score.
 
 ## Open questions
 

@@ -352,8 +352,10 @@ GROUPS: list[tuple[str, int, list[dict]]] = [
         E("lesson", msg, "en", "answered", ask=ask, grade="small_error", tags=["voice_to_text"])
         for ask, msg in LESSON_VOICE
     ]),
-    ("lesson-small-caps", 7, [
-        E("lesson", msg, "en", "answered", ask=ask, grade="small_error", tags=["caps_nopunct"], case="upper")
+    ("lesson-correct-caps", 7, [
+        # ALL CAPS with intact structure is correct (Seb's decision; in a real
+        # product this is a course/account-level setting - the benchmark uses "correct")
+        E("lesson", msg, "en", "answered", ask=ask, grade="correct", tags=["caps_nopunct"], case="upper")
         for ask, msg in LESSON_CAPS
     ]),
     ("lesson-wrong-previous", 8, [
@@ -398,17 +400,18 @@ GROUPS: list[tuple[str, int, list[dict]]] = [
         E("lesson", "I can't hear anything, help", "en", "needs_help", ask="from"),
         E("lesson", "no puedo escuchar, ayuda", "es", "needs_help", ask="food"),
     ]),
+    # help turns that still carry an answer: the answer is kept (graded)
     ("lesson-needshelp-mixed", 10, [
-        E("lesson", "I live in {city} but the audio isn't working", "en", "needs_help", ask="live", secondary="answered"),
-        E("lesson", "Vivo en {city} y no funciona la app", "es", "needs_help", ask="live", secondary="answered"),
-        E("lesson", "I am a {job}, but I'm stuck, help", "en", "needs_help", ask="job", secondary="answered"),
-        E("lesson", "Tengo {age} años… no puedo continuar, ayuda", "mixed", "needs_help", ask="age", secondary="answered"),
-        E("lesson", "I am from {city} and the page won't load", "en", "needs_help", ask="from", secondary="answered"),
-        E("lesson", "My favorite food is {food} pero algo no funciona", "mixed", "needs_help", ask="food", secondary="answered"),
-        E("lesson", "I live in {city}, the audio isn't working", "en", "needs_help", ask="live", secondary="answered"),
-        E("lesson", "Soy {job} y no funciona el micrófono", "es", "needs_help", ask="job", secondary="answered"),
-        E("lesson", "I am {age} years old but I can't continue", "en", "needs_help", ask="age", secondary="answered"),
-        E("lesson", "I'm from {city} pero no funciona nada", "mixed", "needs_help", ask="from", secondary="answered"),
+        E("lesson", "I live in {city} but the audio isn't working", "en", "needs_help", ask="live", grade="correct", secondary="answered"),
+        E("lesson", "Vivo en {city} y no funciona la app", "es", "needs_help", ask="live", grade="in_spanish", secondary="answered"),
+        E("lesson", "I am a {job}, but I'm stuck, help", "en", "needs_help", ask="job", grade="correct", secondary="answered"),
+        E("lesson", "Tengo {age} años… no puedo continuar, ayuda", "mixed", "needs_help", ask="age", grade="in_spanish", secondary="answered"),
+        E("lesson", "I am from {city} and the page won't load", "en", "needs_help", ask="from", grade="correct", secondary="answered"),
+        E("lesson", "My favorite food is {food} pero algo no funciona", "mixed", "needs_help", ask="food", grade="correct", secondary="answered"),
+        E("lesson", "I live in {city}, the audio isn't working", "en", "needs_help", ask="live", grade="correct", secondary="answered"),
+        E("lesson", "Soy {job} y no funciona el micrófono", "es", "needs_help", ask="job", grade="in_spanish", secondary="answered"),
+        E("lesson", "I am {age} years old but I can't continue", "en", "needs_help", ask="age", grade="correct", secondary="answered"),
+        E("lesson", "I'm from {city} pero no funciona nada", "mixed", "needs_help", ask="from", grade="correct", secondary="answered"),
     ]),
     ("lesson-acct-pure", 5, [
         E("lesson", "where can I get my certificates?", "en", "account_request", ask="live", tags=["account_request"]),
@@ -417,17 +420,18 @@ GROUPS: list[tuple[str, int, list[dict]]] = [
         E("lesson", "¿cómo veo mi progreso?", "es", "account_request", ask="from", tags=["account_request"]),
         E("lesson", "can I download my certificate?", "en", "account_request", ask="food", tags=["account_request"]),
     ]),
+    # account turns that still carry an answer: the answer is kept (graded)
     ("lesson-acct-mixed", 10, [
-        E("lesson", "I live in {city}, y donde veo mi progreso?", "mixed", "account_request", ask="live", secondary="answered", tags=["account_request"]),
-        E("lesson", "I am a {job}, and where are my certificates?", "en", "account_request", ask="job", secondary="answered", tags=["account_request"]),
-        E("lesson", "Vivo en {city}. ¿dónde está mi certificado?", "mixed", "account_request", ask="live", secondary="answered", tags=["account_request"]),
-        E("lesson", "I am {age} years old, how is my progress?", "en", "account_request", ask="age", secondary="answered", tags=["account_request"]),
-        E("lesson", "I'm from {city}, ¿cómo veo mi progreso?", "mixed", "account_request", ask="from", secondary="answered", tags=["account_request"]),
-        E("lesson", "My favorite food is {food}, and my certificates?", "en", "account_request", ask="food", secondary="answered", tags=["account_request"]),
-        E("lesson", "I live en {city}, where is my progress?", "mixed", "account_request", ask="live", secondary="answered", tags=["account_request"]),
-        E("lesson", "Soy {job}. ¿dónde están mis certificados?", "es", "account_request", ask="job", secondary="answered", tags=["account_request"]),
-        E("lesson", "Tengo {age} años, y mi progreso?", "mixed", "account_request", ask="age", secondary="answered", tags=["account_request"]),
-        E("lesson", "I am from {city}, where do I get my certificate?", "en", "account_request", ask="from", secondary="answered", tags=["account_request"]),
+        E("lesson", "I live in {city}, y donde veo mi progreso?", "mixed", "account_request", ask="live", grade="correct", secondary="answered", tags=["account_request"]),
+        E("lesson", "I am a {job}, and where are my certificates?", "en", "account_request", ask="job", grade="correct", secondary="answered", tags=["account_request"]),
+        E("lesson", "Vivo en {city}. ¿dónde está mi certificado?", "mixed", "account_request", ask="live", grade="in_spanish", secondary="answered", tags=["account_request"]),
+        E("lesson", "I am {age} years old, how is my progress?", "en", "account_request", ask="age", grade="correct", secondary="answered", tags=["account_request"]),
+        E("lesson", "I'm from {city}, ¿cómo veo mi progreso?", "mixed", "account_request", ask="from", grade="correct", secondary="answered", tags=["account_request"]),
+        E("lesson", "My favorite food is {food}, and my certificates?", "en", "account_request", ask="food", grade="correct", secondary="answered", tags=["account_request"]),
+        E("lesson", "I live en {city}, where is my progress?", "mixed", "account_request", ask="live", grade="small_error", secondary="answered", tags=["account_request"]),
+        E("lesson", "Soy {job}. ¿dónde están mis certificados?", "es", "account_request", ask="job", grade="in_spanish", secondary="answered", tags=["account_request"]),
+        E("lesson", "Tengo {age} años, y mi progreso?", "mixed", "account_request", ask="age", grade="in_spanish", secondary="answered", tags=["account_request"]),
+        E("lesson", "I am from {city}, where do I get my certificate?", "en", "account_request", ask="from", grade="correct", secondary="answered", tags=["account_request"]),
     ]),
     ("lesson-offtopic", 15, [
         E("lesson", "hace calor hoy", "es", "off_topic", ask="live"),
@@ -497,8 +501,24 @@ def check(items: list[dict]) -> None:
     assert 90 <= es_mixed <= 110, f"Spanish/code-switched share off: {dict(languages)}"
     grades = Counter(item["gold_grade"] for item in items if item["gold_grade"])
     assert grades == Counter(
-        {"correct": 40, "small_error": 25, "wrong_structure": 15, "in_spanish": 10}
+        {"correct": 60, "small_error": 19, "wrong_structure": 15, "in_spanish": 16}
     ), f"grade mix off: {dict(grades)}"
+    # has_answer gold is derived: yes iff answered is the route or secondary
+    has_answer = Counter(
+        "yes"
+        if item["gold_route"] == "answered" or item["secondary_route"] == "answered"
+        else "no"
+        for item in items
+    )
+    assert has_answer == Counter({"yes": 220, "no": 80}), f"has_answer mix off: {dict(has_answer)}"
+    # every graded lesson turn carries an answer; every ungraded one does not
+    for item in items:
+        if item["question_kind"] != "lesson":
+            continue
+        carries = item["gold_route"] == "answered" or item["secondary_route"] == "answered"
+        assert bool(item["gold_grade"]) == carries, (
+            f"{item['id']}: gold_grade should be {'graded' if carries else 'null'}"
+        )
     tag_counts = Counter(tag for item in items for tag in item["tags"])
     for tag, minimum in REQUIRED_TAG_MINIMUMS.items():
         assert tag_counts[tag] >= minimum, f"tag {tag!r} too rare: {tag_counts[tag]}"
@@ -524,6 +544,15 @@ def summarize(items: list[dict]) -> None:
     )
     table("language", Counter(item["language"] for item in items))
     table("gold_grade (graded lesson items)", Counter(item["gold_grade"] for item in items if item["gold_grade"]))
+    table(
+        "has_answer (derived)",
+        Counter(
+            "yes"
+            if item["gold_route"] == "answered" or item["secondary_route"] == "answered"
+            else "no"
+            for item in items
+        ),
+    )
     mixed = [item for item in items if item["secondary_route"]]
     table(
         "mixed: gold_route / secondary_route",

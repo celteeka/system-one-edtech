@@ -32,6 +32,7 @@ from src.metrics import (
     normalize_text,
     parse_failure_rate,
     percentile,
+    pipeline_metrics,
     values_match,
 )
 from src.models.clef import ClefAdapter
@@ -115,11 +116,40 @@ def test_tasks_for_item():
     survey = make_item(
         question_kind="survey", expected_pattern=None, gold_grade=None, gold_value="Ben"
     )
+    survey_no_value = make_item(
+        question_kind="survey", expected_pattern=None, gold_grade=None, gold_value=None,
+        learner_message="My name is Ben", tags=("previous_question",),
+    )
     lesson_graded = make_item()
+    lesson_mixed_graded = make_item(
+        gold_route="needs_help", secondary_route="answered", gold_grade="correct",
+        learner_message="I live in Lima but the audio isn't working", tags=("mixed",),
+    )
     lesson_ungraded = make_item(gold_route="needs_help", gold_grade=None)
-    assert tasks_for_item(survey) == ["route", "extract"]
-    assert tasks_for_item(lesson_graded) == ["route", "grade"]
-    assert tasks_for_item(lesson_ungraded) == ["route"]
+    assert tasks_for_item(survey) == ["route", "has_answer", "extract"]
+    assert tasks_for_item(survey_no_value) == ["route", "has_answer"]  # no gold value -> no extract
+    assert tasks_for_item(lesson_graded) == ["route", "has_answer", "grade"]
+    assert tasks_for_item(lesson_mixed_graded) == ["route", "has_answer", "grade"]
+    assert tasks_for_item(lesson_ungraded) == ["route", "has_answer"]
+
+
+def test_has_answer_gold_derivation():
+    assert make_item().has_answer_gold == "yes"  # route answered
+    assert (
+        make_item(
+            gold_route="needs_help", secondary_route="answered", gold_grade="correct",
+            tags=("mixed",),
+        ).has_answer_gold
+        == "yes"  # secondary answered
+    )
+    assert make_item(gold_route="needs_help", gold_grade=None).has_answer_gold == "no"
+    assert make_item(gold_route="off_topic", gold_grade=None).has_answer_gold == "no"
+    # previous_question turns are answered by route: yes for routing consistency
+    previous = make_item(
+        question_kind="survey", expected_pattern=None, gold_grade=None, gold_value=None,
+        learner_message="My name is Ben",
+    )
+    assert previous.has_answer_gold == "yes"
 
 
 def test_load_items_validates(tmp_path):
@@ -230,7 +260,7 @@ def test_load_items_validates(tmp_path):
             load_items(bad)
 
 
-def test_load_items_accepts_ungraded_lesson_and_mixed(tmp_path):
+def test_load_items_accepts_graded_mixed_and_null_non_answers(tmp_path):
     path = tmp_path / "ok.jsonl"
     path.write_text(
         json.dumps(
@@ -243,17 +273,41 @@ def test_load_items_accepts_ungraded_lesson_and_mixed(tmp_path):
                 "language": "mixed",
                 "gold_route": "needs_help",
                 "secondary_route": "answered",
-                "gold_grade": None,
+                "gold_grade": "correct",  # the answer inside is kept and graded
                 "tags": ["mixed"],
+            }
+        )
+        + "\n"
+        + json.dumps(
+            {
+                "id": "pure-help",
+                "question_kind": "lesson",
+                "bot_question": "Where do you live?",
+                "expected_pattern": "I live in <city>",
+                "learner_message": "no funciona, ayuda",
+                "language": "es",
+                "gold_route": "needs_help",
+                "gold_grade": None,
+                "tags": [],
             }
         )
         + "\n",
         encoding="utf-8",
     )
     items = load_items(path)
-    assert items[0].secondary_route == "answered"
-    assert "mixed" in items[0].tags
-    assert tasks_for_item(items[0]) == ["route"]
+    assert items[0].gold_grade == "correct"
+    assert items[0].has_answer_gold == "yes"
+    assert tasks_for_item(items[0]) == ["route", "has_answer", "grade"]
+    assert items[1].gold_grade is None
+    assert tasks_for_item(items[1]) == ["route", "has_answer"]
+
+    # a mixed answered turn without a grade is now invalid (the answer is kept)
+    bad = tmp_path / "bad-mixed.jsonl"
+    row = json.loads(path.read_text().splitlines()[0])
+    row["gold_grade"] = None
+    bad.write_text(json.dumps(row) + "\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="need a gold_grade"):
+        load_items(bad)
 
 
 # --- metrics --------------------------------------------------------------
@@ -331,6 +385,54 @@ def test_classification_metrics_reports_mixed_accuracy():
     assert metrics["mixed_accuracy"] == pytest.approx(0.5)
 
 
+def test_has_answer_metrics_with_noul_probabilities():
+    rows = [
+        make_row(task="has_answer", gold="yes", pred="yes", probabilities={"yes": 0.9, "no": 0.1}),
+        make_row(task="has_answer", gold="no", pred="no", probabilities={"yes": 0.2, "no": 0.8}),
+        make_row(task="has_answer", gold="yes", pred="no", probabilities={"yes": 0.6, "no": 0.4}),
+    ]
+    metrics = classification_metrics(rows, LABELS["has_answer"])
+    assert metrics["accuracy"] == pytest.approx(2 / 3)
+    assert metrics["n_with_probabilities"] == 3
+    # brier over (yes, no): row1 0.01+0.01, row2 0.04+0.04, row3 0.16+0.16 -> 0.42/3
+    assert metrics["brier"] == pytest.approx(0.42 / 3)
+
+
+def test_pipeline_metrics_all_steps_must_be_correct():
+    def row(item, task, gold, pred, **extra):
+        return make_row(task=task, gold=gold, pred=pred, item_id=item, **extra)
+
+    rows = [
+        # turn-1: route + has_answer + extract, all correct
+        row("t1", "route", "answered", "answered"),
+        row("t1", "has_answer", "yes", "yes"),
+        row("t1", "extract", "Ben", "Ben"),
+        # turn-2: route correct, has_answer wrong -> turn wrong
+        row("t2", "route", "needs_help", "needs_help", tags=["mixed"]),
+        row("t2", "has_answer", "yes", "no", tags=["mixed"]),
+        row("t2", "extract", "94402", "94402", tags=["mixed"]),
+        # turn-3: route + has_answer only, both correct
+        row("t3", "route", "off_topic", "off_topic"),
+        row("t3", "has_answer", "no", "no"),
+        # turn-4: extract normalized match still counts (spaced zip)
+        row("t4", "route", "answered", "answered"),
+        row("t4", "has_answer", "yes", "yes"),
+        row("t4", "extract", "94402", "94 402"),
+        # turn-5: an errored step sinks the turn
+        row("t5", "route", "answered", "answered"),
+        row("t5", "grade", "correct", None, error="parse_failure: no json"),
+    ]
+    pipeline = pipeline_metrics(rows)
+    assert pipeline["n_turns"] == 5
+    assert pipeline["pipeline_accuracy"] == pytest.approx(3 / 5)
+    assert pipeline["mixed_n_turns"] == 1
+    assert pipeline["mixed_pipeline_accuracy"] == pytest.approx(0.0)
+
+
+def test_pipeline_metrics_requires_route_rows():
+    assert pipeline_metrics([make_row(task="extract", gold="Ben", pred="Ben")]) is None
+
+
 # --- glm helpers ----------------------------------------------------------
 
 
@@ -394,6 +496,47 @@ def test_glm_records_where_reasoning_appeared():
     adapter2 = GLMAdapter(FakeClient(raw_inline))
     result2 = adapter2.route(make_item())
     assert result2.extras["reasoning_in"] == "content"
+
+
+def test_glm_has_answer_prompt():
+    client = FakeClient(chat_raw('{"label": "yes"}'))
+    adapter = GLMAdapter(client)
+    item = make_item(
+        gold_route="needs_help", secondary_route="answered", gold_grade="correct",
+        learner_message="I live in Lima but the audio isn't working", tags=("mixed",),
+    )
+    result = adapter.has_answer(item)
+    _, payload = client.calls[0]
+    user = payload["messages"][1]["content"]
+    assert "previous question also counts" in user
+    assert item.learner_message in user
+    assert result.task == "has_answer"
+    assert result.prediction == "yes"
+
+    client_no = FakeClient(chat_raw('{"label": "no"}'))
+    result_no = GLMAdapter(client_no).has_answer(make_item(gold_route="off_topic", gold_grade=None))
+    assert result_no.prediction == "no"
+
+
+def test_glm_logprobs_has_answer_bare_word():
+    logprobs = {
+        "content": [
+            {"token": "</think>", "logprob": -0.002, "top_logprobs": [
+                {"token": "</think>", "logprob": -0.002},
+                {"token": "yes", "logprob": -7.0},
+            ]},
+            {"token": "yes", "logprob": -0.0, "top_logprobs": [
+                {"token": "yes", "logprob": -0.0},
+                {"token": "no", "logprob": -9.0},
+            ]},
+        ]
+    }
+    client = FakeClient(chat_raw("yes", logprobs=logprobs))
+    adapter = GLMAdapter(client, name="glm-logprobs", use_logprobs=True)
+    result = adapter.has_answer(make_item())
+    assert result.prediction == "yes"
+    assert result.probabilities is not None
+    assert result.probabilities["yes"] > 0.99
 
 
 def test_glm_grade_and_extract():
@@ -489,9 +632,56 @@ def _clef_raw() -> dict:
                 "probabilities": {"correct": 0.8},
                 "confidence": 0.8,
             },
+            "has_answer": {"type": "noul", "noul": 0.97},
         },
         "usage": {"input_tokens": 10, "output_tokens": 5},
     }
+
+
+def test_clef_has_answer_is_its_own_noul_call():
+    client = FakeClient(_clef_raw())
+    adapter = ClefAdapter("clef", client)
+    result = adapter.has_answer(make_item())
+    assert len(client.calls) == 1
+    _, payload = client.calls[0]
+    question = payload["questions"]["has_answer"]
+    assert question["type"] == "noul"
+    assert question["criteria"]["true"]
+    assert result.task == "has_answer"
+    assert result.prediction == "yes"
+    assert result.probabilities == {"yes": pytest.approx(0.97), "no": pytest.approx(0.03)}
+    assert result.extras["p_yes"] == 0.97
+
+    low = FakeClient(
+        {
+            "model": "clef-test",
+            "answers": {"has_answer": {"type": "noul", "noul": 0.2}},
+            "usage": {"input_tokens": 1, "output_tokens": 1},
+        }
+    )
+    result_low = ClefAdapter("clef", low).has_answer(make_item())
+    assert result_low.prediction == "no"
+    assert result_low.probabilities == {"yes": pytest.approx(0.2), "no": pytest.approx(0.8)}
+
+
+def test_clef_evaluate_runs_has_answer_alongside_separate_calls():
+    client = FakeClient(_clef_raw())
+    adapter = ClefAdapter("clef", client)
+    results = adapter.evaluate(make_item(), ["route", "has_answer", "grade"])
+    assert set(results) == {"route", "has_answer", "grade"}
+    assert len(client.calls) == 3  # every task in its own request
+    assert results["has_answer"].prediction == "yes"
+
+
+def test_clef_bundled_keeps_has_answer_separate():
+    client = FakeClient(_clef_raw())
+    adapter = ClefAdapter("clef-bundled", client, bundled=True)
+    results = adapter.evaluate(make_item(), ["route", "has_answer", "grade"])
+    assert set(results) == {"route", "has_answer", "grade"}
+    assert len(client.calls) == 2  # route+grade batched, has_answer on its own
+    batched = client.calls[0][1]["questions"]
+    assert set(batched) == {"route", "grade"}
+    assert client.calls[1][1]["questions"]["has_answer"]["type"] == "noul"
 
 
 def test_clef_default_is_separate_calls():
@@ -522,16 +712,16 @@ def test_clef_bundled_variant_batches_into_one_call():
     assert results["grade"].usage == {"input_tokens": 10, "output_tokens": 5}
 
 
-def test_clef_ungraded_lesson_items_only_get_route():
+def test_clef_ungraded_lesson_items_get_route_and_has_answer():
     client = FakeClient(_clef_raw())
     adapter = ClefAdapter("clef-flash", client)
     item = make_item(gold_route="needs_help", gold_grade=None)
     # the runner's filter: tasks_for_item drops grade, adapter.tasks drops extract
     tasks = [t for t in tasks_for_item(item) if t in adapter.tasks]
-    assert tasks == ["route"]
+    assert tasks == ["route", "has_answer"]
     results = adapter.evaluate(item, tasks)
-    assert set(results) == {"route"}
-    assert len(client.calls) == 1
+    assert set(results) == {"route", "has_answer"}
+    assert len(client.calls) == 2
 
 
 # --- HTTP clients (mocked transports) --------------------------------------
@@ -691,3 +881,35 @@ def test_make_dataset_language_and_value_rules():
             )
         if item["question_kind"] == "survey" and item["gold_value"] is not None:
             assert isinstance(item["gold_value"], str)
+
+
+def test_make_dataset_seb_labeling_decisions():
+    gen = _load_generator()
+    items = gen.generate(gen.SEED)
+
+    # ALL CAPS with intact structure is correct (not small_error); the
+    # caps_nopunct item with broken structure ("i live san mateo") stays wrong_structure
+    caps = [i for i in items if i["id"].startswith("lesson-correct-caps")]
+    assert len(caps) == 7 and all(i["gold_grade"] == "correct" for i in caps)
+
+    # answers inside help/account turns are kept: mixed lesson turns whose
+    # secondary route is answered carry a grade
+    kept = [
+        i
+        for i in items
+        if i["question_kind"] == "lesson" and i["secondary_route"] == "answered"
+        and i["gold_route"] in ("needs_help", "account_request")
+    ]
+    assert len(kept) == 20 and all(i["gold_grade"] for i in kept)
+
+    # has_answer gold: yes iff answered is route or secondary
+    yes = sum(
+        1
+        for i in items
+        if i["gold_route"] == "answered" or i["secondary_route"] == "answered"
+    )
+    assert yes == 220
+
+    # filler turns stay off_topic
+    filler = [i for i in items if "filler" in i["tags"]]
+    assert filler and all(i["gold_route"] == "off_topic" for i in filler)

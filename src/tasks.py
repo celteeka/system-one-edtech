@@ -1,6 +1,7 @@
 """Task definitions shared by adapters, the runner and metrics."""
 
 ROUTE = "route"
+HAS_ANSWER = "has_answer"
 EXTRACT = "extract"
 GRADE = "grade"
 
@@ -11,6 +12,7 @@ ROUTE_LABELS: tuple[str, ...] = (
     "account_request",
     "off_topic",
 )
+HAS_ANSWER_LABELS: tuple[str, ...] = ("yes", "no")
 GRADE_LABELS: tuple[str, ...] = (
     "correct",
     "small_error",
@@ -30,6 +32,7 @@ ROUTE_PRECEDENCE: tuple[str, ...] = (
 
 LABELS: dict[str, tuple[str, ...]] = {
     ROUTE: ROUTE_LABELS,
+    HAS_ANSWER: HAS_ANSWER_LABELS,
     GRADE: GRADE_LABELS,
 }
 

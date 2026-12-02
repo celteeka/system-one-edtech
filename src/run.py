@@ -31,7 +31,13 @@ from src.models import GLM_MODELS, WORKERS_MODELS, build_registry
 from src.models.base import TaskResult
 
 DEFAULT_MODELS = "clef,clef-flash,clairic,clairic-flash,glm"
-_GOLD_FIELD = {"route": "gold_route", "extract": "gold_value", "grade": "gold_grade"}
+# has_answer gold is derived (see Item.has_answer_gold), not stored in the JSONL
+_GOLD_FIELD = {
+    "route": "gold_route",
+    "has_answer": "has_answer_gold",
+    "extract": "gold_value",
+    "grade": "gold_grade",
+}
 
 
 def git_commit() -> str:

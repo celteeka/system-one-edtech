@@ -18,7 +18,7 @@ import math
 from typing import TYPE_CHECKING
 
 from src.models.base import Adapter, TaskResult
-from src.tasks import EXTRACT, GRADE, LABELS, ROUTE
+from src.tasks import EXTRACT, GRADE, HAS_ANSWER, HAS_ANSWER_LABELS, LABELS, ROUTE
 
 if TYPE_CHECKING:
     from src.client import CallResult, FireworksClient, WorkersAIClient
@@ -65,6 +65,18 @@ Labels:
 - small_error: follows the pattern with a small grammar or spelling mistake
 - wrong_structure: in English but does not follow the pattern, or does not answer the question
 - in_spanish: answers the question but in Spanish
+"""
+
+HAS_ANSWER_INSTRUCTIONS = """\
+Decide whether the learner's message contains an answer to the bot's question.
+
+Bot question: {bot_question}
+Learner message: {learner_message}
+
+An answer to the previous question also counts, in English or in Spanish.
+Confusion (e.g. asking what a word means), help requests (e.g. reporting that
+something does not work), account or platform requests (progress,
+certificates) and unrelated messages do not count.
 """
 
 EXTRACT_INSTRUCTIONS = """\
@@ -140,7 +152,7 @@ def _reasoning_info(choice: dict) -> dict:
 
 
 class GLMAdapter(Adapter):
-    tasks = frozenset({ROUTE, EXTRACT, GRADE})
+    tasks = frozenset({ROUTE, HAS_ANSWER, EXTRACT, GRADE})
 
     def __init__(
         self,
@@ -266,6 +278,17 @@ class GLMAdapter(Adapter):
                 learner_message=item.learner_message,
             ),
             LABELS[ROUTE],
+        )
+
+    def has_answer(self, item: "Item") -> TaskResult:
+        return self._classify(
+            item,
+            HAS_ANSWER,
+            HAS_ANSWER_INSTRUCTIONS.format(
+                bot_question=item.bot_question,
+                learner_message=item.learner_message,
+            ),
+            HAS_ANSWER_LABELS,
         )
 
     def grade(self, item: "Item") -> TaskResult:
