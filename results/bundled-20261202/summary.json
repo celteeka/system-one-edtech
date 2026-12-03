@@ -19,7 +19,41 @@
       "parse_failure_rate": 0.0,
       "error_rate": 0.0,
       "mixed_n": 4,
-      "mixed_accuracy": 0.75
+      "mixed_accuracy": 0.75,
+      "per_label": {
+        "correct": {
+          "n": 11,
+          "correct": 8,
+          "recall": 0.7272727272727273
+        },
+        "in_spanish": {
+          "n": 1,
+          "correct": 1,
+          "recall": 1.0
+        },
+        "small_error": {
+          "n": 5,
+          "correct": 4,
+          "recall": 0.8
+        },
+        "wrong_structure": {
+          "n": 2,
+          "correct": 1,
+          "recall": 0.5
+        }
+      },
+      "mixed_per_label": {
+        "correct": {
+          "n": 3,
+          "correct": 2,
+          "recall": 0.6666666666666666
+        },
+        "in_spanish": {
+          "n": 1,
+          "correct": 1,
+          "recall": 1.0
+        }
+      }
     },
     "clef/has_answer": {
       "n": 60,
@@ -33,7 +67,26 @@
       "parse_failure_rate": 0.0,
       "error_rate": 0.0,
       "mixed_n": 10,
-      "mixed_accuracy": 0.9
+      "mixed_accuracy": 0.9,
+      "per_label": {
+        "no": {
+          "n": 19,
+          "correct": 19,
+          "recall": 1.0
+        },
+        "yes": {
+          "n": 41,
+          "correct": 39,
+          "recall": 0.9512195121951219
+        }
+      },
+      "mixed_per_label": {
+        "yes": {
+          "n": 10,
+          "correct": 9,
+          "recall": 0.9
+        }
+      }
     },
     "clef/route": {
       "n": 60,
@@ -47,7 +100,51 @@
       "parse_failure_rate": 0.0,
       "error_rate": 0.0,
       "mixed_n": 10,
-      "mixed_accuracy": 0.7
+      "mixed_accuracy": 0.7,
+      "per_label": {
+        "account_request": {
+          "n": 6,
+          "correct": 5,
+          "recall": 0.8333333333333334
+        },
+        "answered": {
+          "n": 33,
+          "correct": 30,
+          "recall": 0.9090909090909091
+        },
+        "confused": {
+          "n": 6,
+          "correct": 6,
+          "recall": 1.0
+        },
+        "needs_help": {
+          "n": 6,
+          "correct": 6,
+          "recall": 1.0
+        },
+        "off_topic": {
+          "n": 9,
+          "correct": 8,
+          "recall": 0.8888888888888888
+        }
+      },
+      "mixed_per_label": {
+        "account_request": {
+          "n": 4,
+          "correct": 3,
+          "recall": 0.75
+        },
+        "answered": {
+          "n": 2,
+          "correct": 0,
+          "recall": 0.0
+        },
+        "needs_help": {
+          "n": 4,
+          "correct": 4,
+          "recall": 1.0
+        }
+      }
     },
     "clef-bundled/grade": {
       "n": 19,
@@ -61,7 +158,41 @@
       "parse_failure_rate": 0.0,
       "error_rate": 0.0,
       "mixed_n": 4,
-      "mixed_accuracy": 0.75
+      "mixed_accuracy": 0.75,
+      "per_label": {
+        "correct": {
+          "n": 11,
+          "correct": 8,
+          "recall": 0.7272727272727273
+        },
+        "in_spanish": {
+          "n": 1,
+          "correct": 1,
+          "recall": 1.0
+        },
+        "small_error": {
+          "n": 5,
+          "correct": 4,
+          "recall": 0.8
+        },
+        "wrong_structure": {
+          "n": 2,
+          "correct": 1,
+          "recall": 0.5
+        }
+      },
+      "mixed_per_label": {
+        "correct": {
+          "n": 3,
+          "correct": 2,
+          "recall": 0.6666666666666666
+        },
+        "in_spanish": {
+          "n": 1,
+          "correct": 1,
+          "recall": 1.0
+        }
+      }
     },
     "clef-bundled/has_answer": {
       "n": 60,
@@ -75,7 +206,26 @@
       "parse_failure_rate": 0.0,
       "error_rate": 0.0,
       "mixed_n": 10,
-      "mixed_accuracy": 0.9
+      "mixed_accuracy": 0.9,
+      "per_label": {
+        "no": {
+          "n": 19,
+          "correct": 19,
+          "recall": 1.0
+        },
+        "yes": {
+          "n": 41,
+          "correct": 39,
+          "recall": 0.9512195121951219
+        }
+      },
+      "mixed_per_label": {
+        "yes": {
+          "n": 10,
+          "correct": 9,
+          "recall": 0.9
+        }
+      }
     },
     "clef-bundled/route": {
       "n": 60,
@@ -89,7 +239,51 @@
       "parse_failure_rate": 0.0,
       "error_rate": 0.0,
       "mixed_n": 10,
-      "mixed_accuracy": 0.7
+      "mixed_accuracy": 0.7,
+      "per_label": {
+        "account_request": {
+          "n": 6,
+          "correct": 5,
+          "recall": 0.8333333333333334
+        },
+        "answered": {
+          "n": 33,
+          "correct": 30,
+          "recall": 0.9090909090909091
+        },
+        "confused": {
+          "n": 6,
+          "correct": 6,
+          "recall": 1.0
+        },
+        "needs_help": {
+          "n": 6,
+          "correct": 6,
+          "recall": 1.0
+        },
+        "off_topic": {
+          "n": 9,
+          "correct": 8,
+          "recall": 0.8888888888888888
+        }
+      },
+      "mixed_per_label": {
+        "account_request": {
+          "n": 4,
+          "correct": 3,
+          "recall": 0.75
+        },
+        "answered": {
+          "n": 2,
+          "correct": 0,
+          "recall": 0.0
+        },
+        "needs_help": {
+          "n": 4,
+          "correct": 4,
+          "recall": 1.0
+        }
+      }
     },
     "clef-flash/grade": {
       "n": 19,
@@ -103,7 +297,41 @@
       "parse_failure_rate": 0.0,
       "error_rate": 0.0,
       "mixed_n": 4,
-      "mixed_accuracy": 0.75
+      "mixed_accuracy": 0.75,
+      "per_label": {
+        "correct": {
+          "n": 11,
+          "correct": 9,
+          "recall": 0.8181818181818182
+        },
+        "in_spanish": {
+          "n": 1,
+          "correct": 1,
+          "recall": 1.0
+        },
+        "small_error": {
+          "n": 5,
+          "correct": 2,
+          "recall": 0.4
+        },
+        "wrong_structure": {
+          "n": 2,
+          "correct": 1,
+          "recall": 0.5
+        }
+      },
+      "mixed_per_label": {
+        "correct": {
+          "n": 3,
+          "correct": 2,
+          "recall": 0.6666666666666666
+        },
+        "in_spanish": {
+          "n": 1,
+          "correct": 1,
+          "recall": 1.0
+        }
+      }
     },
     "clef-flash/has_answer": {
       "n": 60,
@@ -117,7 +345,26 @@
       "parse_failure_rate": 0.0,
       "error_rate": 0.0,
       "mixed_n": 10,
-      "mixed_accuracy": 1.0
+      "mixed_accuracy": 1.0,
+      "per_label": {
+        "no": {
+          "n": 19,
+          "correct": 19,
+          "recall": 1.0
+        },
+        "yes": {
+          "n": 41,
+          "correct": 41,
+          "recall": 1.0
+        }
+      },
+      "mixed_per_label": {
+        "yes": {
+          "n": 10,
+          "correct": 10,
+          "recall": 1.0
+        }
+      }
     },
     "clef-flash/route": {
       "n": 60,
@@ -131,7 +378,51 @@
       "parse_failure_rate": 0.0,
       "error_rate": 0.0,
       "mixed_n": 10,
-      "mixed_accuracy": 0.5
+      "mixed_accuracy": 0.5,
+      "per_label": {
+        "account_request": {
+          "n": 6,
+          "correct": 3,
+          "recall": 0.5
+        },
+        "answered": {
+          "n": 33,
+          "correct": 31,
+          "recall": 0.9393939393939394
+        },
+        "confused": {
+          "n": 6,
+          "correct": 6,
+          "recall": 1.0
+        },
+        "needs_help": {
+          "n": 6,
+          "correct": 5,
+          "recall": 0.8333333333333334
+        },
+        "off_topic": {
+          "n": 9,
+          "correct": 9,
+          "recall": 1.0
+        }
+      },
+      "mixed_per_label": {
+        "account_request": {
+          "n": 4,
+          "correct": 2,
+          "recall": 0.5
+        },
+        "answered": {
+          "n": 2,
+          "correct": 0,
+          "recall": 0.0
+        },
+        "needs_help": {
+          "n": 4,
+          "correct": 3,
+          "recall": 0.75
+        }
+      }
     },
     "clef-flash-bundled/grade": {
       "n": 19,
@@ -145,7 +436,41 @@
       "parse_failure_rate": 0.0,
       "error_rate": 0.0,
       "mixed_n": 4,
-      "mixed_accuracy": 0.75
+      "mixed_accuracy": 0.75,
+      "per_label": {
+        "correct": {
+          "n": 11,
+          "correct": 10,
+          "recall": 0.9090909090909091
+        },
+        "in_spanish": {
+          "n": 1,
+          "correct": 1,
+          "recall": 1.0
+        },
+        "small_error": {
+          "n": 5,
+          "correct": 2,
+          "recall": 0.4
+        },
+        "wrong_structure": {
+          "n": 2,
+          "correct": 1,
+          "recall": 0.5
+        }
+      },
+      "mixed_per_label": {
+        "correct": {
+          "n": 3,
+          "correct": 2,
+          "recall": 0.6666666666666666
+        },
+        "in_spanish": {
+          "n": 1,
+          "correct": 1,
+          "recall": 1.0
+        }
+      }
     },
     "clef-flash-bundled/has_answer": {
       "n": 60,
@@ -159,7 +484,26 @@
       "parse_failure_rate": 0.0,
       "error_rate": 0.0,
       "mixed_n": 10,
-      "mixed_accuracy": 1.0
+      "mixed_accuracy": 1.0,
+      "per_label": {
+        "no": {
+          "n": 19,
+          "correct": 19,
+          "recall": 1.0
+        },
+        "yes": {
+          "n": 41,
+          "correct": 41,
+          "recall": 1.0
+        }
+      },
+      "mixed_per_label": {
+        "yes": {
+          "n": 10,
+          "correct": 10,
+          "recall": 1.0
+        }
+      }
     },
     "clef-flash-bundled/route": {
       "n": 60,
@@ -173,7 +517,51 @@
       "parse_failure_rate": 0.0,
       "error_rate": 0.0,
       "mixed_n": 10,
-      "mixed_accuracy": 0.6
+      "mixed_accuracy": 0.6,
+      "per_label": {
+        "account_request": {
+          "n": 6,
+          "correct": 4,
+          "recall": 0.6666666666666666
+        },
+        "answered": {
+          "n": 33,
+          "correct": 31,
+          "recall": 0.9393939393939394
+        },
+        "confused": {
+          "n": 6,
+          "correct": 6,
+          "recall": 1.0
+        },
+        "needs_help": {
+          "n": 6,
+          "correct": 5,
+          "recall": 0.8333333333333334
+        },
+        "off_topic": {
+          "n": 9,
+          "correct": 9,
+          "recall": 1.0
+        }
+      },
+      "mixed_per_label": {
+        "account_request": {
+          "n": 4,
+          "correct": 3,
+          "recall": 0.75
+        },
+        "answered": {
+          "n": 2,
+          "correct": 0,
+          "recall": 0.0
+        },
+        "needs_help": {
+          "n": 4,
+          "correct": 3,
+          "recall": 0.75
+        }
+      }
     }
   },
   "pipeline": {

@@ -167,6 +167,17 @@ def error_rate(errors: list[str | None]) -> float:
 # --- per-group metrics ----------------------------------------------------
 
 
+def per_label_recall(golds: list[str], preds: list[str | None]) -> dict:
+    """Per-gold-label counts: n gold items, how many were predicted == gold,
+    and the recall correct/n. Labels that never appear in gold are absent."""
+    out: dict[str, dict] = {}
+    for label in sorted({g for g in golds if g is not None}):
+        n = sum(1 for g in golds if g == label)
+        correct = sum(1 for g, p in zip(golds, preds) if g == label and p == label)
+        out[label] = {"n": n, "correct": correct, "recall": correct / n}
+    return out
+
+
 def classification_metrics(rows: list[dict], labels: tuple[str, ...]) -> dict:
     golds = [row["gold"] for row in rows]
     preds = [row.get("prediction") for row in rows]
@@ -174,6 +185,8 @@ def classification_metrics(rows: list[dict], labels: tuple[str, ...]) -> dict:
     errors = [row.get("error") for row in rows]
     latencies = [row["latency_ms"] for row in rows if row.get("latency_ms") is not None]
     mixed_rows = [row for row in rows if "mixed" in (row.get("tags") or ())]
+    mixed_golds = [row["gold"] for row in mixed_rows]
+    mixed_preds = [row.get("prediction") for row in mixed_rows]
     return {
         "n": len(rows),
         "accuracy": accuracy(golds, preds),
@@ -186,11 +199,9 @@ def classification_metrics(rows: list[dict], labels: tuple[str, ...]) -> dict:
         "parse_failure_rate": parse_failure_rate(errors),
         "error_rate": error_rate(errors),
         "mixed_n": len(mixed_rows),
-        "mixed_accuracy": (
-            accuracy([row["gold"] for row in mixed_rows], [row.get("prediction") for row in mixed_rows])
-            if mixed_rows
-            else None
-        ),
+        "mixed_accuracy": accuracy(mixed_golds, mixed_preds) if mixed_rows else None,
+        "per_label": per_label_recall(golds, preds),
+        "mixed_per_label": per_label_recall(mixed_golds, mixed_preds) if mixed_rows else None,
     }
 
 

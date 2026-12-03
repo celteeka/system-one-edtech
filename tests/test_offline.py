@@ -394,6 +394,36 @@ def test_classification_metrics_reports_mixed_accuracy():
     assert metrics["mixed_accuracy"] == pytest.approx(0.5)
 
 
+def test_classification_metrics_per_label_recall():
+    rows = [
+        make_row(gold="answered", pred="answered"),
+        make_row(gold="answered", pred="needs_help"),
+        make_row(gold="needs_help", pred="needs_help"),
+        make_row(gold="off_topic", pred="confused"),
+        make_row(gold="answered", pred="answered", tags=["mixed"]),
+        make_row(gold="needs_help", pred="answered", tags=["mixed"]),
+    ]
+    metrics = classification_metrics(rows, LABELS["route"])
+    assert metrics["per_label"] == {
+        "answered": {"n": 3, "correct": 2, "recall": pytest.approx(2 / 3)},
+        "needs_help": {"n": 2, "correct": 1, "recall": pytest.approx(0.5)},
+        "off_topic": {"n": 1, "correct": 0, "recall": pytest.approx(0.0)},
+    }
+    # a label that only ever appears as a (wrong) prediction is not a key
+    assert "confused" not in metrics["per_label"]
+    # per-label recall on the mixed subset mirrors mixed_accuracy
+    assert metrics["mixed_per_label"] == {
+        "answered": {"n": 1, "correct": 1, "recall": pytest.approx(1.0)},
+        "needs_help": {"n": 1, "correct": 0, "recall": pytest.approx(0.0)},
+    }
+    # no mixed rows -> no mixed per-label block, matching mixed_accuracy=None
+    plain = classification_metrics(rows[:4], LABELS["route"])
+    assert plain["mixed_per_label"] is None
+    assert plain["per_label"]["off_topic"]["correct"] == 0
+    empty = classification_metrics([], LABELS["route"])
+    assert empty["per_label"] == {}
+
+
 def test_has_answer_metrics_with_noul_probabilities():
     rows = [
         make_row(task="has_answer", gold="yes", pred="yes", probabilities={"yes": 0.9, "no": 0.1}),
