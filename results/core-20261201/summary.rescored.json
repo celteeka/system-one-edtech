@@ -1,0 +1,275 @@
+{
+  "results_dir": "results/core-20261201",
+  "run_id": "core-20261201",
+  "date": "2026-12-02T05:19:07+00:00",
+  "git_commit": "46183796d8a4aae4e49b1852ea8fbec0a16f0188",
+  "calls_made": 4894,
+  "stopped_early": false,
+  "rescore": {
+    "rows_in": 3260,
+    "relabelled": 104,
+    "dropped": 32,
+    "unknown_items": 0,
+    "rows_out": 3228,
+    "data_file": "core.jsonl"
+  },
+  "metrics": {
+    "clairic/extract": {
+      "n": 105,
+      "exact_match": 0.8666666666666667,
+      "normalized_match": 0.9428571428571428,
+      "latency_p50_ms": 402.60083400062285,
+      "latency_p95_ms": 519.7958836040924,
+      "parse_failure_rate": 0.0,
+      "error_rate": 0.009523809523809525
+    },
+    "clairic-flash/extract": {
+      "n": 105,
+      "exact_match": 0.8666666666666667,
+      "normalized_match": 0.9428571428571428,
+      "latency_p50_ms": 360.65945800510235,
+      "latency_p95_ms": 451.4643998001702,
+      "parse_failure_rate": 0.0,
+      "error_rate": 0.0
+    },
+    "clef/grade": {
+      "n": 102,
+      "accuracy": 0.8333333333333334,
+      "macro_f1": 0.7693176388828562,
+      "brier": 0.21757976450980396,
+      "ece_10_bins": 0.04137156862745089,
+      "n_with_probabilities": 102,
+      "latency_p50_ms": 282.4139795047813,
+      "latency_p95_ms": 494.04246044505254,
+      "parse_failure_rate": 0.0,
+      "error_rate": 0.0,
+      "mixed_n": 23,
+      "mixed_accuracy": 0.8695652173913043
+    },
+    "clef/has_answer": {
+      "n": 300,
+      "accuracy": 0.9933333333333333,
+      "macro_f1": 0.9922536665978103,
+      "brier": 0.01754761800000001,
+      "ece_10_bins": 0.03436000000000016,
+      "n_with_probabilities": 300,
+      "latency_p50_ms": 264.96775000123307,
+      "latency_p95_ms": 455.9958497069602,
+      "parse_failure_rate": 0.0,
+      "error_rate": 0.0,
+      "mixed_n": 45,
+      "mixed_accuracy": 0.9777777777777777
+    },
+    "clef/route": {
+      "n": 300,
+      "accuracy": 0.9466666666666667,
+      "macro_f1": 0.9350895527440664,
+      "brier": 0.07425437360000009,
+      "ece_10_bins": 0.053947999999999725,
+      "n_with_probabilities": 300,
+      "latency_p50_ms": 279.2117920034798,
+      "latency_p95_ms": 480.60215834848356,
+      "parse_failure_rate": 0.0,
+      "error_rate": 0.0,
+      "mixed_n": 45,
+      "mixed_accuracy": 0.7555555555555555
+    },
+    "clef-flash/grade": {
+      "n": 102,
+      "accuracy": 0.8137254901960784,
+      "macro_f1": 0.7222600305315046,
+      "brier": 0.2795773474509805,
+      "ece_10_bins": 0.11553039215686282,
+      "n_with_probabilities": 102,
+      "latency_p50_ms": 242.70839549717493,
+      "latency_p95_ms": 381.4545728935626,
+      "parse_failure_rate": 0.0,
+      "error_rate": 0.0,
+      "mixed_n": 23,
+      "mixed_accuracy": 0.8260869565217391
+    },
+    "clef-flash/has_answer": {
+      "n": 300,
+      "accuracy": 1.0,
+      "macro_f1": 1.0,
+      "brier": 0.024079511000000012,
+      "ece_10_bins": 0.09693233333333318,
+      "n_with_probabilities": 300,
+      "latency_p50_ms": 253.9530625072075,
+      "latency_p95_ms": 441.76462770192313,
+      "parse_failure_rate": 0.0,
+      "error_rate": 0.0,
+      "mixed_n": 45,
+      "mixed_accuracy": 1.0
+    },
+    "clef-flash/route": {
+      "n": 300,
+      "accuracy": 0.92,
+      "macro_f1": 0.8931535147632188,
+      "brier": 0.12367965566666676,
+      "ece_10_bins": 0.056765333333333494,
+      "n_with_probabilities": 300,
+      "latency_p50_ms": 262.1807500036084,
+      "latency_p95_ms": 455.27468154396064,
+      "parse_failure_rate": 0.0,
+      "error_rate": 0.0,
+      "mixed_n": 45,
+      "mixed_accuracy": 0.6444444444444445
+    },
+    "glm/extract": {
+      "n": 105,
+      "exact_match": 0.9809523809523809,
+      "normalized_match": 1.0,
+      "latency_p50_ms": 802.7949160023127,
+      "latency_p95_ms": 2127.3701752041234,
+      "parse_failure_rate": 0.0,
+      "error_rate": 0.0
+    },
+    "glm/grade": {
+      "n": 102,
+      "accuracy": 0.9117647058823529,
+      "macro_f1": 0.8774912882925052,
+      "brier": null,
+      "ece_10_bins": null,
+      "n_with_probabilities": 0,
+      "latency_p50_ms": 842.446104499686,
+      "latency_p95_ms": 2498.599943448057,
+      "parse_failure_rate": 0.0,
+      "error_rate": 0.0,
+      "mixed_n": 23,
+      "mixed_accuracy": 0.9130434782608695
+    },
+    "glm/has_answer": {
+      "n": 300,
+      "accuracy": 1.0,
+      "macro_f1": 1.0,
+      "brier": null,
+      "ece_10_bins": null,
+      "n_with_probabilities": 0,
+      "latency_p50_ms": 816.0267290077172,
+      "latency_p95_ms": 1861.2837458465951,
+      "parse_failure_rate": 0.0,
+      "error_rate": 0.0,
+      "mixed_n": 45,
+      "mixed_accuracy": 1.0
+    },
+    "glm/route": {
+      "n": 300,
+      "accuracy": 0.9,
+      "macro_f1": 0.854197018311412,
+      "brier": null,
+      "ece_10_bins": null,
+      "n_with_probabilities": 0,
+      "latency_p50_ms": 854.6329170058016,
+      "latency_p95_ms": 2098.749818743818,
+      "parse_failure_rate": 0.0,
+      "error_rate": 0.0,
+      "mixed_n": 45,
+      "mixed_accuracy": 0.4222222222222222
+    },
+    "glm-logprobs/extract": {
+      "n": 105,
+      "exact_match": 0.9809523809523809,
+      "normalized_match": 1.0,
+      "latency_p50_ms": 799.9653339938959,
+      "latency_p95_ms": 2233.8140663923687,
+      "parse_failure_rate": 0.0,
+      "error_rate": 0.0
+    },
+    "glm-logprobs/grade": {
+      "n": 102,
+      "accuracy": 0.9117647058823529,
+      "macro_f1": 0.8691131971183121,
+      "brier": 0.6707147840937249,
+      "ece_10_bins": 0.3241998072767993,
+      "n_with_probabilities": 100,
+      "latency_p50_ms": 774.3556665009237,
+      "latency_p95_ms": 3146.7280673001346,
+      "parse_failure_rate": 0.0,
+      "error_rate": 0.0,
+      "mixed_n": 23,
+      "mixed_accuracy": 0.9130434782608695
+    },
+    "glm-logprobs/has_answer": {
+      "n": 300,
+      "accuracy": 1.0,
+      "macro_f1": 1.0,
+      "brier": 3.2784382294803815e-05,
+      "ece_10_bins": 0.00029113496349519874,
+      "n_with_probabilities": 298,
+      "latency_p50_ms": 758.2611455000006,
+      "latency_p95_ms": 2013.3053985548036,
+      "parse_failure_rate": 0.0,
+      "error_rate": 0.0,
+      "mixed_n": 45,
+      "mixed_accuracy": 1.0
+    },
+    "glm-logprobs/route": {
+      "n": 300,
+      "accuracy": 0.9266666666666666,
+      "macro_f1": 0.9009505446029757,
+      "brier": 0.2778781509709026,
+      "ece_10_bins": 0.13881794510100023,
+      "n_with_probabilities": 300,
+      "latency_p50_ms": 786.6365834925091,
+      "latency_p95_ms": 2640.8105295086007,
+      "parse_failure_rate": 0.0,
+      "error_rate": 0.0,
+      "mixed_n": 45,
+      "mixed_accuracy": 0.6222222222222222
+    }
+  },
+  "pipeline": {
+    "clef": {
+      "n_turns": 300,
+      "pipeline_accuracy": 0.89,
+      "mixed_n_turns": 45,
+      "mixed_pipeline_accuracy": 0.6888888888888889
+    },
+    "clef-flash": {
+      "n_turns": 300,
+      "pipeline_accuracy": 0.87,
+      "mixed_n_turns": 45,
+      "mixed_pipeline_accuracy": 0.6444444444444445
+    },
+    "glm": {
+      "n_turns": 300,
+      "pipeline_accuracy": 0.8733333333333333,
+      "mixed_n_turns": 45,
+      "mixed_pipeline_accuracy": 0.4
+    },
+    "glm-logprobs": {
+      "n_turns": 300,
+      "pipeline_accuracy": 0.8966666666666666,
+      "mixed_n_turns": 45,
+      "mixed_pipeline_accuracy": 0.5777777777777777
+    }
+  },
+  "hybrid": {
+    "clef+glm-grade": {
+      "spec": {
+        "route": "clef",
+        "has_answer": "clef",
+        "grade": "glm",
+        "extract": "clairic"
+      },
+      "n_turns": 300,
+      "pipeline_accuracy": 0.8966666666666666,
+      "mixed_n_turns": 45,
+      "mixed_pipeline_accuracy": 0.6888888888888889
+    },
+    "clef+glm-grade+glm-extract": {
+      "spec": {
+        "route": "clef",
+        "has_answer": "clef",
+        "grade": "glm",
+        "extract": "glm"
+      },
+      "n_turns": 300,
+      "pipeline_accuracy": 0.9133333333333333,
+      "mixed_n_turns": 45,
+      "mixed_pipeline_accuracy": 0.6888888888888889
+    }
+  },
+  "flip_rates": []
+}

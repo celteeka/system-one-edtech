@@ -1,0 +1,57 @@
+{
+  "run_id": "bundled-20261202",
+  "date": "2026-12-03T07:51:36+00:00",
+  "git_commit": "7bf7684a5717c455b1869de995c2e5f1b349616d",
+  "models": [
+    {
+      "name": "clef",
+      "model_id": "@cf/cloudflare/clef",
+      "observed_model": "clef",
+      "settings": {
+        "provider": "cloudflare-workers",
+        "model": "@cf/cloudflare/clef",
+        "bundled_questions": false
+      }
+    },
+    {
+      "name": "clef-flash",
+      "model_id": "@cf/cloudflare/clef-flash",
+      "observed_model": "clef-flash",
+      "settings": {
+        "provider": "cloudflare-workers",
+        "model": "@cf/cloudflare/clef-flash",
+        "bundled_questions": false
+      }
+    },
+    {
+      "name": "clef-bundled",
+      "model_id": "@cf/cloudflare/clef",
+      "observed_model": "clef",
+      "settings": {
+        "provider": "cloudflare-workers",
+        "model": "@cf/cloudflare/clef",
+        "bundled_questions": true
+      }
+    },
+    {
+      "name": "clef-flash-bundled",
+      "model_id": "@cf/cloudflare/clef-flash",
+      "observed_model": "clef-flash",
+      "settings": {
+        "provider": "cloudflare-workers",
+        "model": "@cf/cloudflare/clef-flash",
+        "bundled_questions": true
+      }
+    }
+  ],
+  "data_file": "core.jsonl",
+  "item_count": 60,
+  "subset": {
+    "sample_n": 60,
+    "seed": 1
+  },
+  "max_calls": 1000,
+  "calls_made": 520,
+  "rows_written": 556,
+  "stopped_early": false
+}

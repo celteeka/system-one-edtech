@@ -1,0 +1,275 @@
+{
+  "results_dir": "results/bundled-20261202",
+  "run_id": "bundled-20261202",
+  "date": "2026-12-03T07:51:36+00:00",
+  "git_commit": "7bf7684a5717c455b1869de995c2e5f1b349616d",
+  "calls_made": 520,
+  "stopped_early": false,
+  "rescore": null,
+  "metrics": {
+    "clef/grade": {
+      "n": 19,
+      "accuracy": 0.7368421052631579,
+      "macro_f1": 0.668859649122807,
+      "brier": 0.3663410389473683,
+      "ece_10_bins": 0.16021052631578953,
+      "n_with_probabilities": 19,
+      "latency_p50_ms": 273.24916700308677,
+      "latency_p95_ms": 920.5219249983202,
+      "parse_failure_rate": 0.0,
+      "error_rate": 0.0,
+      "mixed_n": 4,
+      "mixed_accuracy": 0.75
+    },
+    "clef/has_answer": {
+      "n": 60,
+      "accuracy": 0.9666666666666667,
+      "macro_f1": 0.9625,
+      "brier": 0.04002444366666665,
+      "ece_10_bins": 0.052845000000000045,
+      "n_with_probabilities": 60,
+      "latency_p50_ms": 300.6752704968676,
+      "latency_p95_ms": 546.0826416543566,
+      "parse_failure_rate": 0.0,
+      "error_rate": 0.0,
+      "mixed_n": 10,
+      "mixed_accuracy": 0.9
+    },
+    "clef/route": {
+      "n": 60,
+      "accuracy": 0.9166666666666666,
+      "macro_f1": 0.9156399156399155,
+      "brier": 0.09409210233333341,
+      "ece_10_bins": 0.06750333333333325,
+      "n_with_probabilities": 60,
+      "latency_p50_ms": 311.4349375027814,
+      "latency_p95_ms": 769.6196684490122,
+      "parse_failure_rate": 0.0,
+      "error_rate": 0.0,
+      "mixed_n": 10,
+      "mixed_accuracy": 0.7
+    },
+    "clef-bundled/grade": {
+      "n": 19,
+      "accuracy": 0.7368421052631579,
+      "macro_f1": 0.668859649122807,
+      "brier": 0.3396420852631579,
+      "ece_10_bins": 0.09374736842105266,
+      "n_with_probabilities": 19,
+      "latency_p50_ms": 242.36058400128968,
+      "latency_p95_ms": 496.94559579220345,
+      "parse_failure_rate": 0.0,
+      "error_rate": 0.0,
+      "mixed_n": 4,
+      "mixed_accuracy": 0.75
+    },
+    "clef-bundled/has_answer": {
+      "n": 60,
+      "accuracy": 0.9666666666666667,
+      "macro_f1": 0.9625,
+      "brier": 0.04002444366666665,
+      "ece_10_bins": 0.052845000000000045,
+      "n_with_probabilities": 60,
+      "latency_p50_ms": 309.4183119974332,
+      "latency_p95_ms": 710.7171631512755,
+      "parse_failure_rate": 0.0,
+      "error_rate": 0.0,
+      "mixed_n": 10,
+      "mixed_accuracy": 0.9
+    },
+    "clef-bundled/route": {
+      "n": 60,
+      "accuracy": 0.9166666666666666,
+      "macro_f1": 0.9156399156399155,
+      "brier": 0.10686732333333336,
+      "ece_10_bins": 0.057818333333333236,
+      "n_with_probabilities": 60,
+      "latency_p50_ms": 243.9158544948441,
+      "latency_p95_ms": 647.9850434021499,
+      "parse_failure_rate": 0.0,
+      "error_rate": 0.0,
+      "mixed_n": 10,
+      "mixed_accuracy": 0.7
+    },
+    "clef-flash/grade": {
+      "n": 19,
+      "accuracy": 0.6842105263157895,
+      "macro_f1": 0.5611111111111111,
+      "brier": 0.4195924873684211,
+      "ece_10_bins": 0.1523526315789474,
+      "n_with_probabilities": 19,
+      "latency_p50_ms": 308.9183749980293,
+      "latency_p95_ms": 537.7464709090417,
+      "parse_failure_rate": 0.0,
+      "error_rate": 0.0,
+      "mixed_n": 4,
+      "mixed_accuracy": 0.75
+    },
+    "clef-flash/has_answer": {
+      "n": 60,
+      "accuracy": 1.0,
+      "macro_f1": 1.0,
+      "brier": 0.020061019,
+      "ece_10_bins": 0.08740833333333323,
+      "n_with_probabilities": 60,
+      "latency_p50_ms": 308.37283300206764,
+      "latency_p95_ms": 730.4485458509589,
+      "parse_failure_rate": 0.0,
+      "error_rate": 0.0,
+      "mixed_n": 10,
+      "mixed_accuracy": 1.0
+    },
+    "clef-flash/route": {
+      "n": 60,
+      "accuracy": 0.9,
+      "macro_f1": 0.8611283976562845,
+      "brier": 0.14493632866666664,
+      "ece_10_bins": 0.07516999999999995,
+      "n_with_probabilities": 60,
+      "latency_p50_ms": 315.4194585076766,
+      "latency_p95_ms": 723.5010181080723,
+      "parse_failure_rate": 0.0,
+      "error_rate": 0.0,
+      "mixed_n": 10,
+      "mixed_accuracy": 0.5
+    },
+    "clef-flash-bundled/grade": {
+      "n": 19,
+      "accuracy": 0.7368421052631579,
+      "macro_f1": 0.5880952380952381,
+      "brier": 0.3863454336842105,
+      "ece_10_bins": 0.12824736842105264,
+      "n_with_probabilities": 19,
+      "latency_p50_ms": 236.87208301271312,
+      "latency_p95_ms": 528.3784875005947,
+      "parse_failure_rate": 0.0,
+      "error_rate": 0.0,
+      "mixed_n": 4,
+      "mixed_accuracy": 0.75
+    },
+    "clef-flash-bundled/has_answer": {
+      "n": 60,
+      "accuracy": 1.0,
+      "macro_f1": 1.0,
+      "brier": 0.019560182,
+      "ece_10_bins": 0.08710333333333323,
+      "n_with_probabilities": 60,
+      "latency_p50_ms": 217.9573329995037,
+      "latency_p95_ms": 558.2143895466287,
+      "parse_failure_rate": 0.0,
+      "error_rate": 0.0,
+      "mixed_n": 10,
+      "mixed_accuracy": 1.0
+    },
+    "clef-flash-bundled/route": {
+      "n": 60,
+      "accuracy": 0.9166666666666666,
+      "macro_f1": 0.8905992253360674,
+      "brier": 0.13948748766666658,
+      "ece_10_bins": 0.09602499999999999,
+      "n_with_probabilities": 60,
+      "latency_p50_ms": 234.52649950195337,
+      "latency_p95_ms": 539.8684586572924,
+      "parse_failure_rate": 0.0,
+      "error_rate": 0.0,
+      "mixed_n": 10,
+      "mixed_accuracy": 0.6
+    }
+  },
+  "pipeline": {
+    "clef": {
+      "n_turns": 60,
+      "pipeline_accuracy": 0.85,
+      "mixed_n_turns": 10,
+      "mixed_pipeline_accuracy": 0.7
+    },
+    "clef-bundled": {
+      "n_turns": 60,
+      "pipeline_accuracy": 0.85,
+      "mixed_n_turns": 10,
+      "mixed_pipeline_accuracy": 0.7
+    },
+    "clef-flash": {
+      "n_turns": 60,
+      "pipeline_accuracy": 0.8166666666666667,
+      "mixed_n_turns": 10,
+      "mixed_pipeline_accuracy": 0.5
+    },
+    "clef-flash-bundled": {
+      "n_turns": 60,
+      "pipeline_accuracy": 0.85,
+      "mixed_n_turns": 10,
+      "mixed_pipeline_accuracy": 0.6
+    }
+  },
+  "hybrid": {
+    "clef+glm-grade": {
+      "spec": {
+        "route": "clef",
+        "has_answer": "clef",
+        "grade": "glm",
+        "extract": "clairic"
+      },
+      "n_turns": 60,
+      "pipeline_accuracy": 0.6333333333333333,
+      "mixed_n_turns": 10,
+      "mixed_pipeline_accuracy": 0.5
+    },
+    "clef+glm-grade+glm-extract": {
+      "spec": {
+        "route": "clef",
+        "has_answer": "clef",
+        "grade": "glm",
+        "extract": "glm"
+      },
+      "n_turns": 60,
+      "pipeline_accuracy": 0.6333333333333333,
+      "mixed_n_turns": 10,
+      "mixed_pipeline_accuracy": 0.5
+    }
+  },
+  "flip_rates": [
+    {
+      "base": "clef",
+      "bundled": "clef-bundled",
+      "task": "grade",
+      "n": 19,
+      "flip_rate": 0.0
+    },
+    {
+      "base": "clef",
+      "bundled": "clef-bundled",
+      "task": "has_answer",
+      "n": 60,
+      "flip_rate": 0.0
+    },
+    {
+      "base": "clef",
+      "bundled": "clef-bundled",
+      "task": "route",
+      "n": 60,
+      "flip_rate": 0.0
+    },
+    {
+      "base": "clef-flash",
+      "bundled": "clef-flash-bundled",
+      "task": "grade",
+      "n": 19,
+      "flip_rate": 0.05263157894736842
+    },
+    {
+      "base": "clef-flash",
+      "bundled": "clef-flash-bundled",
+      "task": "has_answer",
+      "n": 60,
+      "flip_rate": 0.0
+    },
+    {
+      "base": "clef-flash",
+      "bundled": "clef-flash-bundled",
+      "task": "route",
+      "n": 60,
+      "flip_rate": 0.016666666666666666
+    }
+  ]
+}
