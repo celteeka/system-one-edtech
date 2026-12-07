@@ -1,0 +1,94 @@
+{
+  "run_id": "core-v2-20261207",
+  "date": "2026-12-07T21:47:27+00:00",
+  "git_commit": "50fcf546985810f9055f27eb0a26ec3eb690a7af",
+  "models": [
+    {
+      "name": "clef",
+      "model_id": "@cf/cloudflare/clef",
+      "observed_model": "clef",
+      "settings": {
+        "provider": "cloudflare-workers",
+        "model": "@cf/cloudflare/clef",
+        "bundled_questions": false
+      }
+    },
+    {
+      "name": "clef-flash",
+      "model_id": "@cf/cloudflare/clef-flash",
+      "observed_model": "clef-flash",
+      "settings": {
+        "provider": "cloudflare-workers",
+        "model": "@cf/cloudflare/clef-flash",
+        "bundled_questions": false
+      }
+    },
+    {
+      "name": "clairic",
+      "model_id": "@cf/cloudflare/clairic",
+      "observed_model": "clairic-27b",
+      "settings": {
+        "provider": "cloudflare-workers",
+        "model": "@cf/cloudflare/clairic"
+      }
+    },
+    {
+      "name": "clairic-flash",
+      "model_id": "@cf/cloudflare/clairic-flash",
+      "observed_model": "clairic-flash",
+      "settings": {
+        "provider": "cloudflare-workers",
+        "model": "@cf/cloudflare/clairic-flash"
+      }
+    },
+    {
+      "name": "glm",
+      "model_id": "accounts/fireworks/models/glm-5p3",
+      "observed_model": "accounts/fireworks/models/glm-5p3",
+      "settings": {
+        "provider": "fireworks",
+        "model": "accounts/fireworks/models/glm-5p3",
+        "temperature": 0,
+        "response_format": "json_object",
+        "logprobs": false,
+        "top_logprobs": null,
+        "reasoning_effort": "low"
+      }
+    },
+    {
+      "name": "glm-logprobs",
+      "model_id": "accounts/fireworks/models/glm-5p3",
+      "observed_model": "accounts/fireworks/models/glm-5p3",
+      "settings": {
+        "provider": "fireworks",
+        "model": "accounts/fireworks/models/glm-5p3",
+        "temperature": 0,
+        "response_format": null,
+        "logprobs": true,
+        "top_logprobs": 5,
+        "reasoning_effort": "low"
+      }
+    },
+    {
+      "name": "strict",
+      "model_id": "strict",
+      "observed_model": null,
+      "settings": {
+        "provider": "none",
+        "model": "strict",
+        "cost_usd_per_call": 0,
+        "matching": "trim, lowercase, drop the final period, exact match",
+        "copy": "correct if the message matches an accepted answer, else not acceptable",
+        "own": "no output (counted as not acceptable)",
+        "word": "the whole trimmed lowercase message as the value"
+      }
+    }
+  ],
+  "data_file": "core.jsonl",
+  "item_count": 300,
+  "subset": null,
+  "max_calls": "04000",
+  "calls_made": 3264,
+  "rows_written": 3480,
+  "stopped_early": false
+}
