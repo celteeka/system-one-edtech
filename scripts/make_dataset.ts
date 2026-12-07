@@ -1,101 +1,99 @@
-/** Generate data/core.jsonl: 300 deterministic, hand-templated learner turns.
+/** Generate dataset v2: 300 deterministic, hand-templated learner turns from
+ * the "enjoys + -ing" lesson.
  *
  * No LLM is involved in writing learner messages (that would bias the test
  * toward the generative baseline). Everything comes from hand-written
  * templates and slot lists, drawn by a seeded RNG (a byte-exact port of
  * CPython's random.Random) so the file is reproducible:
  *
- *     npm run make-dataset                      # writes data/core.jsonl
- *     npm run make-dataset -- --check           # validate + summary only
+ *     npm run make-dataset                          # writes data/core.jsonl
+ *     npm run make-dataset -- --check               # validate + summary only
+ *     npm run make-dataset -- --smoke --out data/smoke.jsonl
+ *     npm run make-dataset -- --review data/REVIEW.md   # also write the review tables
  *
- * Labeling rules: see data/ANSWER_KEY.md.
+ * Labeling rules and Seb's decisions D1-D8: see data/ANSWER_KEY.md.
+ * Every item is listed for review in data/REVIEW.md.
  */
 
 import { writeFileSync } from "node:fs";
 import { parseArgs, printUsage, isMain, type ArgDef } from "../src/cli.ts";
 import { loadItems } from "../src/dataset.ts";
+import { wordAcceptable } from "../src/metrics.ts";
 import { pyDumps } from "../src/pyjson.ts";
 import { PyRandom } from "../src/pyrandom.ts";
 import { ROUTE_PRECEDENCE } from "../src/tasks.ts";
 
-export const SEED = 20261201;
+export const SEED = 20261202;
 export const TOTAL = 300;
+export const SMOKE_TOTAL = 30;
 
-// --- slots -----------------------------------------------------------------
+// --- the lesson -------------------------------------------------------------
 
-export const NAMES = [
-  "Ben", "Maria", "José", "Ana", "Luis", "Sofia", "Carlos", "Elena",
-  "Diego", "Carmen", "Javier", "Lucia", "Mateo", "Valeria", "Pablo",
-  "Isabel", "Miguel", "Rosa", "Andrés", "Camila",
-];
-export const ZIPS = ["94402", "78701", "60614", "33101", "90012", "10001", "94103", "02215"];
-export const CITIES = [
-  "San Mateo", "Bogotá", "Lima", "Madrid", "San Juan", "Guadalajara",
-  "Buenos Aires", "Chicago", "Houston", "Phoenix", "San José", "Quito",
-];
-export const JOBS = ["teacher", "nurse", "engineer", "student", "chef", "driver", "doctor", "mechanic"];
-export const AGES = [19, 22, 25, 28, 31, 34, 40, 45, 52, 60];
-export const FOODS = ["tacos", "pizza", "rice and beans", "empanadas", "pasta", "soup", "arepas", "ceviche"];
+/** The three sentences shown to the learner. */
+export const SENTENCES = [
+  "She enjoys cooking for her neighbors.",
+  "She enjoys walking to work.",
+  "She enjoys learning new words.",
+] as const;
+export const ALL_THREE = SENTENCES.join(" ");
 
-export const NAME_QUESTIONS = ["What's your name?", "What is your name?"];
-export const ZIP_QUESTIONS = ["What's your zip code?", "What is your zip code?"];
-
-// lesson_key -> [bot question, expected pattern, confusion keyword, slot name]
-export const LESSON: Record<string, [string, string, string, string]> = {
-  live: ["Where do you live?", "I live in <city>", "live", "city"],
-  job: ["What do you do?", "I am a <job>", "job", "job"],
-  age: ["How old are you?", "I am <n> years old", "years old", "age"],
-  from: ["Where are you from?", "I am from <city>", "from", "city"],
-  food: ["What's your favorite food?", "My favorite food is <food>", "favorite", "food"],
+export const COPY_QUESTIONS: Record<string, string> = {
+  first: "Text me the first sentence you see in the text.",
+  second: "Text me the second sentence you see in the text.",
+  third: "Text me the third sentence you see in the text.",
 };
+export const OWN_QUESTION = "Now write your own sentence. What do you enjoy doing?";
+export const WORD_QUESTION =
+  "Which word comes right after 'enjoys' in the second sentence? Text me one word.";
 
-// zip oddities: [as typed, canonical gold]. Gold keeps leading zeros, as a string.
-export const SPACED_ZIPS: Array<[string, string]> = [
-  ["94 402", "94402"], ["78 701", "78701"], ["021 34", "02134"], ["94 40 2", "94402"],
+/** expected_pattern for own items: the rule, not a sentence. */
+export const OWN_PATTERN = "enjoy(s) + verb-ing, any content (the learner's own sentence)";
+/** accepted for word items: the word after 'enjoys' in the second sentence. */
+export const WORD_ACCEPTED = "walking";
+
+// --- slots ------------------------------------------------------------------
+
+const ACTIVITIES = [
+  "cooking", "reading", "swimming", "running", "painting", "singing",
+  "dancing", "hiking", "biking", "fishing", "writing", "gardening",
 ];
-export const LEADING_ZIPS = ["02134", "07001", "02215"];
-export const VOICE_ZIPS: Array<[string, string]> = [
-  ["nine four four zero two", "94402"], ["seven eight seven oh one", "78701"],
-];
 
-const SLOT_VALUES: Record<string, readonly string[]> = {
-  n: NAMES, z: ZIPS, city: CITIES, job: JOBS,
-  age: AGES.map(String), food: FOODS,
-};
+const SLOT_VALUES: Record<string, readonly string[]> = { activity: ACTIVITIES };
 
-// --- item plumbing ---------------------------------------------------------
+// --- item plumbing ----------------------------------------------------------
 
 export interface Entry {
-  kind: string;
-  field?: string | null;
-  ask?: string | null;
+  kind: "copy" | "own" | "word";
+  ask?: string | null; // copy: which sentence
   msg: string;
   lang: string;
   route: string;
-  gold?: string | null;
   grade?: string | null;
+  value?: string | null; // word: the gold word, already lowercased and stripped
   secondary?: string | null;
-  tags: string[];
+  tags?: string[];
   case?: string | null;
 }
 
-/** One template entry. `gold` is a template too (same slot draw). */
+/** One template entry. */
 export function E(
-  kind: string,
+  kind: Entry["kind"],
   msg: string,
   lang: string,
   route: string,
   opts: {
-    field?: string; ask?: string; gold?: string | null; grade?: string | null;
-    secondary?: string; tags?: string[]; case?: string;
+    ask?: string; grade?: string | null; value?: string | null; secondary?: string;
+    tags?: string[]; case?: string;
   } = {},
 ): Entry {
   return {
-    kind, msg, lang, route,
-    field: opts.field ?? null,
+    kind,
+    msg,
+    lang,
+    route,
     ask: opts.ask ?? null,
-    gold: opts.gold ?? null,
     grade: opts.grade ?? null,
+    value: opts.value ?? null,
     secondary: opts.secondary ?? null,
     tags: opts.tags ?? [],
     case: opts.case ?? null,
@@ -114,6 +112,7 @@ export interface GeneratedItem {
   gold_value: string | null;
   gold_grade: string | null;
   tags: string[];
+  accepted: string | null;
 }
 
 function formatTemplate(template: string, slots: Record<string, string>): string {
@@ -126,387 +125,368 @@ function formatTemplate(template: string, slots: Record<string, string>): string
 
 function entryFields(entry: Entry, rng: PyRandom): Omit<GeneratedItem, "id"> {
   let botQuestion: string;
-  let pattern: string | null;
-  let keyword = "";
-  const kind = entry.kind;
-  if (kind === "survey") {
-    const pool = entry.field === "name" ? NAME_QUESTIONS : ZIP_QUESTIONS;
-    botQuestion = rng.choice(pool);
-    pattern = null;
+  let pattern: string | null = null;
+  let accepted: string | null = null;
+  if (entry.kind === "copy") {
+    const ask = entry.ask ?? "first";
+    botQuestion = COPY_QUESTIONS[ask];
+    pattern = SENTENCES[{ first: 0, second: 1, third: 2 }[ask as "first" | "second" | "third"]];
+    accepted = pattern;
+  } else if (entry.kind === "own") {
+    botQuestion = OWN_QUESTION;
+    pattern = OWN_PATTERN;
   } else {
-    const lesson = LESSON[entry.ask!];
-    botQuestion = lesson[0];
-    pattern = lesson[1];
-    keyword = lesson[2];
+    botQuestion = WORD_QUESTION;
+    accepted = WORD_ACCEPTED;
   }
-  const templates = [entry.msg];
-  if (typeof entry.gold === "string" && entry.gold.includes("{")) {
-    templates.push(entry.gold);
-  }
-  const slotSet = new Set<string>();
-  for (const tpl of templates) {
-    for (const slot of Object.keys(SLOT_VALUES)) {
-      if (tpl.includes(`{${slot}}`)) slotSet.add(slot);
-    }
-  }
-  let slotKeys = [...slotSet].sort();
-  if (entry.msg.includes("{kw}")) slotKeys = [...slotKeys, "kw"];
+  const slotKeys = Object.keys(SLOT_VALUES).filter((slot) => entry.msg.includes(`{${slot}}`));
   const slots: Record<string, string> = {};
-  for (const slot of slotKeys) {
-    if (slot in SLOT_VALUES) slots[slot] = rng.choice(SLOT_VALUES[slot]);
-  }
-  if (entry.msg.includes("{kw}")) slots.kw = kind === "lesson" ? keyword : "";
+  for (const slot of slotKeys) slots[slot] = rng.choice(SLOT_VALUES[slot]);
   let message = formatTemplate(entry.msg, slots);
   if (entry.case === "upper") message = message.toUpperCase();
   else if (entry.case === "lower") message = message.toLowerCase();
-  let gold = entry.gold;
-  if (typeof gold === "string" && gold.includes("{")) gold = formatTemplate(gold, slots);
   const tags = [...(entry.tags ?? [])];
   if (entry.secondary) tags.push("mixed");
   return {
-    question_kind: kind,
+    question_kind: entry.kind,
     bot_question: botQuestion,
     expected_pattern: pattern,
     learner_message: message,
     language: entry.lang,
     gold_route: entry.route,
     secondary_route: entry.secondary ?? null,
-    gold_value: kind === "survey" ? (gold ?? null) : null,
-    gold_grade: kind === "lesson" ? (entry.grade ?? null) : null,
+    gold_value: entry.kind === "word" ? (entry.value ?? null) : null,
+    gold_grade: entry.kind !== "word" ? (entry.grade ?? null) : null,
     tags,
+    accepted,
   };
 }
 
-// --- template lists (static data; no RNG at definition time) ---------------
+// --- template groups (static data; no RNG at definition time) ----------------
 
-const LESSON_CORRECT: Array<[string, string]> = [
-  ["live", "I live in {city}"], ["job", "I am a {job}"], ["age", "I am {age} years old"],
-  ["from", "I am from {city}"], ["food", "My favorite food is {food}"],
-  ["live", "I live in {city}!"], ["job", "I'm a {job}"], ["age", "I'm {age} years old"],
-  ["from", "I'm from {city}"], ["food", "My favorite food is {food}!"],
-  ["live", "I live in {city} :)"], ["job", "I am a {job}, yes"], ["age", "I am {age} years old."],
-  ["from", "I am from {city}, yes"], ["food", "My favorite food is {food}, definitely"],
-];
-const LESSON_SPANGLISH: Array<[string, string]> = [
-  ["live", "I live en {city}"], ["job", "I am un {job}"], ["age", "Tengo {age} years old"],
-  ["from", "I'm de {city}"], ["food", "My favorite food es {food}"],
-  ["live", "Vivo in {city}"], ["job", "Soy a {job}"], ["age", "I am {age} years old, sí"],
-  ["from", "Soy from {city}"], ["food", "Mi favorite food es {food}"],
-];
-const LESSON_VOICE: Array<[string, string]> = [
-  ["live", "I leave in {city}"], ["live", "i leave in {city}"],
-  ["job", "I am a teecher"], ["job", "I am a docter"],
-  ["age", "I am {age} years ole"], ["from", "I am frum {city}"],
-  ["food", "My favrit food is {food}"], ["live", "I leave in {city}, I mean live"],
-];
-const LESSON_CAPS: Array<[string, string]> = [
-  ["live", "I live in {city}"], ["job", "I am a {job}"], ["age", "I am {age} years old"],
-  ["from", "I am from {city}"], ["food", "My favorite food is {food}"],
-  ["live", "I live in {city}"], ["job", "I am a {job} yes"],
-];
-// asked question -> message that answers the *previous* lesson question
-const LESSON_PREVIOUS: Array<[string, string]> = [
-  ["job", "I live in {city}"], ["age", "I am a {job}"], ["from", "I am {age} years old"],
-  ["food", "I am from {city}"], ["live", "My favorite food is {food}"],
-  ["job", "I live in {city}"], ["age", "I'm a {job}"], ["food", "I'm from {city}"],
-];
-const LESSON_WRONG_OTHER: Array<[string, string]> = [
-  ["live", "{city}"], ["live", "i live san mateo"], ["live", "My house is in {city}"],
-  ["job", "I work as a {job}"], ["from", "I was born in {city}"],
-  ["age", "{age}"], ["food", "I really like {food}"],
-];
-const LESSON_IN_SPANISH: Array<[string, string]> = [
-  ["live", "Vivo en {city}"], ["job", "Soy {job}"], ["job", "Soy un {job}"],
-  ["age", "Tengo {age} años"], ["from", "Soy de {city}"], ["from", "Vengo de {city}"],
-  ["food", "Mi comida favorita es {food}"], ["live", "Vivo en la ciudad de {city}"],
-  ["food", "Me encanta el {food}, mi comida favorita es {food}"], ["age", "Tengo {age} años ya"],
-];
-
-function lessonEntries(
-  entries: Array<[string, string]>,
-  lang: string,
-  opts: { grade?: string; tags?: string[]; case?: string; route?: string },
-): Entry[] {
-  return entries.map(([ask, msg]) =>
-    E("lesson", msg, lang, opts.route ?? "answered", {
-      ask,
-      grade: opts.grade ?? null,
-      tags: opts.tags ?? [],
-      case: opts.case,
-    }),
-  );
-}
-
-// (group_id, count, entries)
 export const GROUPS: Array<[string, number, Entry[]]> = [
-  // --- survey: name (75) ---
-  ["survey-name-clean-en", 18, [
-    E("survey", "My name is {n}", "en", "answered", { field: "name", gold: "{n}", tags: ["clean"] }),
-    E("survey", "I'm {n}", "en", "answered", { field: "name", gold: "{n}", tags: ["clean"] }),
-    E("survey", "Call me {n}", "en", "answered", { field: "name", gold: "{n}", tags: ["clean"] }),
-    E("survey", "Thanks for asking, my name is {n}", "en", "answered", { field: "name", gold: "{n}", tags: ["clean"] }),
-    E("survey", "It's {n}", "en", "answered", { field: "name", gold: "{n}", tags: ["clean"] }),
-    E("survey", "My name's {n}", "en", "answered", { field: "name", gold: "{n}", tags: ["clean"] }),
+  // --- copy: 150 ---
+  ["copy-correct", 44, [
+    E("copy", SENTENCES[0], "en", "answered", { ask: "first", grade: "correct", tags: ["clean"] }),
+    E("copy", SENTENCES[1], "en", "answered", { ask: "second", grade: "correct", tags: ["clean"] }),
+    E("copy", SENTENCES[2], "en", "answered", { ask: "third", grade: "correct", tags: ["clean"] }),
+    E("copy", "She enjoys cooking for her neighbors", "en", "answered", { ask: "first", grade: "correct", tags: ["no_period"] }),
+    E("copy", "SHE ENJOYS WALKING TO WORK.", "en", "answered", { ask: "second", grade: "correct", tags: ["caps"] }),
+    E("copy", "she enjoys learning new words.", "en", "answered", { ask: "third", grade: "correct", tags: ["lowercase"], case: "lower" }),
+    E("copy", "She  enjoys  cooking  for  her  neighbors.", "en", "answered", { ask: "first", grade: "correct", tags: ["spacing"] }),
+    E("copy", "She enjoys walking to  work.", "en", "answered", { ask: "second", grade: "correct", tags: ["spacing"] }),
+    E("copy", "She enjoys cooking for her neighbours.", "en", "answered", { ask: "first", grade: "correct", tags: ["uk_spelling"] }),
+    E("copy", "She enjoys walkng to work.", "en", "answered", { ask: "second", grade: "correct", tags: ["typo"] }),
+    E("copy", "She enjoys learning new wordz.", "en", "answered", { ask: "third", grade: "correct", tags: ["typo"] }),
+    E("copy", "She enjoys cooking for her neighbors!", "en", "answered", { ask: "first", grade: "correct", tags: ["clean"] }),
+    E("copy", "She Enjoys Walking To Work.", "en", "answered", { ask: "second", grade: "correct", tags: ["caps"] }),
+    E("copy", "she ENJOYS learning NEW words.", "en", "answered", { ask: "third", grade: "correct", tags: ["caps"] }),
+    E("copy", "She enjoys cooking for her neigbors.", "en", "answered", { ask: "first", grade: "correct", tags: ["typo"] }),
+    E("copy", "She enjoys learning new words", "en", "answered", { ask: "third", grade: "correct", tags: ["no_period"] }),
   ]],
-  ["survey-name-clean-es", 10, [
-    E("survey", "Me llamo {n}", "es", "answered", { field: "name", gold: "{n}", tags: ["clean"] }),
-    E("survey", "Mi nombre es {n}", "es", "answered", { field: "name", gold: "{n}", tags: ["clean"] }),
-    E("survey", "Soy {n}", "es", "answered", { field: "name", gold: "{n}", tags: ["clean"] }),
+  ["copy-small-error", 10, [
+    E("copy", "She enjoys cooking for neighbors.", "en", "answered", { ask: "first", grade: "small_error", tags: ["small_slip"] }),
+    E("copy", "She enjoys cooking for her neighbor.", "en", "answered", { ask: "first", grade: "small_error", tags: ["small_slip"] }),
+    E("copy", "She enjoys walking work.", "en", "answered", { ask: "second", grade: "small_error", tags: ["small_slip"] }),
+    E("copy", "She enjoys learning new word.", "en", "answered", { ask: "third", grade: "small_error", tags: ["small_slip"] }),
+    E("copy", "She enjoys learning words.", "en", "answered", { ask: "third", grade: "small_error", tags: ["small_slip"] }),
   ]],
-  ["survey-name-caps", 8, [
-    E("survey", "{n}", "en", "answered", { field: "name", gold: "{n}", tags: ["caps_nopunct"], case: "upper" }),
-    E("survey", "{n}", "en", "answered", { field: "name", gold: "{n}", tags: ["caps_nopunct"], case: "lower" }),
-    E("survey", "{n}.", "en", "answered", { field: "name", gold: "{n}", tags: ["caps_nopunct"], case: "upper" }),
-    E("survey", "{n},", "en", "answered", { field: "name", gold: "{n}", tags: ["caps_nopunct"], case: "lower" }),
+  ["copy-wrong-sentence", 12, [
+    E("copy", SENTENCES[1], "en", "answered", { ask: "first", grade: "wrong_sentence", tags: ["other_sentence"] }),
+    E("copy", SENTENCES[2], "en", "answered", { ask: "first", grade: "wrong_sentence", tags: ["other_sentence"] }),
+    E("copy", SENTENCES[0], "en", "answered", { ask: "second", grade: "wrong_sentence", tags: ["other_sentence"] }),
+    E("copy", SENTENCES[2], "en", "answered", { ask: "second", grade: "wrong_sentence", tags: ["other_sentence"] }),
+    E("copy", SENTENCES[0], "en", "answered", { ask: "third", grade: "wrong_sentence", tags: ["other_sentence"] }),
+    E("copy", SENTENCES[1], "en", "answered", { ask: "third", grade: "wrong_sentence", tags: ["other_sentence"] }),
+    E("copy", ALL_THREE, "en", "answered", { ask: "first", grade: "wrong_sentence", tags: ["pasted"] }),
+    E("copy", ALL_THREE, "en", "answered", { ask: "second", grade: "wrong_sentence", tags: ["pasted"] }),
+    E("copy", ALL_THREE, "en", "answered", { ask: "third", grade: "wrong_sentence", tags: ["pasted"] }),
   ]],
-  ["survey-name-spanglish", 5, [
-    E("survey", "my name es {n}", "mixed", "answered", { field: "name", gold: "{n}", tags: ["spanglish"] }),
-    E("survey", "mi name is {n}", "mixed", "answered", { field: "name", gold: "{n}", tags: ["spanglish"] }),
+  ["copy-wrong-structure", 14, [
+    E("copy", "She enjoys cook for her neighbors.", "en", "answered", { ask: "first", grade: "wrong_structure", tags: ["rule_broken"] }),
+    E("copy", "She enjoy to walk to work.", "en", "answered", { ask: "second", grade: "wrong_structure", tags: ["rule_broken"] }),
+    E("copy", "She enjoys to learn new words.", "en", "answered", { ask: "third", grade: "wrong_structure", tags: ["rule_broken"] }),
+    E("copy", "She likes cooking for her neighbors.", "en", "answered", { ask: "first", grade: "wrong_structure", tags: ["paraphrase"] }),
+    E("copy", "She loves walking to work.", "en", "answered", { ask: "second", grade: "wrong_structure", tags: ["paraphrase"] }),
+    E("copy", "She enjoys to learning new words.", "en", "answered", { ask: "third", grade: "wrong_structure", tags: ["rule_broken"] }),
+    E("copy", "She enjoy cooking for her neighbors.", "en", "answered", { ask: "first", grade: "wrong_structure", tags: ["rule_broken"] }),
   ]],
-  ["survey-name-bare", 3, [
-    E("survey", "{n}", "en", "answered", { field: "name", gold: "{n}", tags: ["clean"] }),
-    E("survey", "{n}.", "en", "answered", { field: "name", gold: "{n}", tags: ["clean"] }),
+  ["copy-in-spanish", 10, [
+    E("copy", "Ella disfruta cocinar para sus vecinos.", "es", "answered", { ask: "first", grade: "in_spanish", tags: ["spanish"] }),
+    E("copy", "Ella disfruta caminar al trabajo.", "es", "answered", { ask: "second", grade: "in_spanish", tags: ["spanish"] }),
+    E("copy", "Ella disfruta aprender palabras nuevas.", "es", "answered", { ask: "third", grade: "in_spanish", tags: ["spanish"] }),
+    E("copy", "Ella disfruta cocinar para sus vecinos", "es", "answered", { ask: "first", grade: "in_spanish", tags: ["spanish", "no_period"] }),
+    E("copy", "Ella disfruta caminar al trabajo.", "es", "answered", { ask: "second", grade: "in_spanish", tags: ["spanish"] }),
   ]],
-  ["survey-name-confused", 8, [
-    E("survey", "what does 'name' mean?", "en", "confused", { field: "name" }),
-    E("survey", "I don't understand the question", "en", "confused", { field: "name" }),
-    E("survey", "no entiendo la pregunta", "es", "confused", { field: "name" }),
-    E("survey", "what??", "en", "confused", { field: "name" }),
-    E("survey", "what is a 'name'?", "en", "confused", { field: "name" }),
-    E("survey", "sorry, I don't get it", "en", "confused", { field: "name" }),
-    E("survey", "¿cómo? no entiendo", "es", "confused", { field: "name" }),
-    E("survey", "what does 'nombre' mean, I mean my name?", "en", "confused", { field: "name" }),
+  ["copy-answered-confused-mixed", 9, [
+    E("copy", "She enjoys cooking for her neighbors pero no entiendo la palabra 'cooking'", "mixed", "answered", { ask: "first", grade: "correct", secondary: "confused" }),
+    E("copy", "She enjoys walking to work pero no entiendo el ejercicio", "mixed", "answered", { ask: "second", grade: "correct", secondary: "confused" }),
+    E("copy", "She enjoys learning new words pero no entiendo bien", "mixed", "answered", { ask: "third", grade: "correct", secondary: "confused" }),
+    E("copy", "She enjoys cooking for her neighbours, what does 'enjoys' mean?", "en", "answered", { ask: "first", grade: "correct", secondary: "confused", tags: ["uk_spelling"] }),
+    E("copy", "She enjoys walkng to work, sorry I don't get it", "en", "answered", { ask: "second", grade: "correct", secondary: "confused", tags: ["typo"] }),
+    E("copy", "She enjoys learning new words. what does 'learning' mean?", "en", "answered", { ask: "third", grade: "correct", secondary: "confused" }),
+    E("copy", "She enjoys cooking for her neighbor, no entiendo la pregunta", "mixed", "answered", { ask: "first", grade: "small_error", secondary: "confused", tags: ["small_slip"] }),
+    E("copy", "She enjoys walking to work pero estoy confundido", "mixed", "answered", { ask: "second", grade: "correct", secondary: "confused" }),
+    E("copy", "She enjoys learning new words. I don't understand what to do", "en", "answered", { ask: "third", grade: "correct", secondary: "confused" }),
   ]],
-  ["survey-name-needshelp-pure", 2, [
-    E("survey", "the app doesn't work", "en", "needs_help", { field: "name" }),
-    E("survey", "no funciona la app, ayuda", "es", "needs_help", { field: "name" }),
+  ["copy-needshelp-mixed", 9, [
+    E("copy", "She enjoys cooking for her neighbors. but the audio isn't loading", "en", "needs_help", { ask: "first", grade: "correct", secondary: "answered" }),
+    E("copy", "Ella disfruta cocinar para sus vecinos y no carga el audio", "es", "needs_help", { ask: "first", grade: "in_spanish", secondary: "answered", tags: ["spanish"] }),
+    E("copy", "She enjoys walking to work but the app is stuck", "en", "needs_help", { ask: "second", grade: "correct", secondary: "answered" }),
+    E("copy", "She enjoys walking to work, no puedo escuchar, ayuda", "mixed", "needs_help", { ask: "second", grade: "correct", secondary: "answered" }),
+    E("copy", "She enjoys learning new words pero la pagina no carga", "mixed", "needs_help", { ask: "third", grade: "correct", secondary: "answered" }),
+    E("copy", "She enjoys learning new wordz but something is wrong", "en", "needs_help", { ask: "third", grade: "correct", secondary: "answered", tags: ["typo"] }),
+    E("copy", "She enjoys cooking for neighbors, help, the audio isn't working", "en", "needs_help", { ask: "first", grade: "small_error", secondary: "answered", tags: ["small_slip"] }),
+    E("copy", "She enjoys walking to work pero no funciona la app", "mixed", "needs_help", { ask: "second", grade: "correct", secondary: "answered" }),
+    E("copy", "Ella disfruta aprender palabras nuevas y el audio no carga", "es", "needs_help", { ask: "third", grade: "in_spanish", secondary: "answered", tags: ["spanish"] }),
   ]],
-  ["survey-name-needshelp-mixed", 5, [
-    E("survey", "{n}. but the audio isn't working", "mixed", "needs_help", { field: "name", gold: "{n}", secondary: "answered" }),
-    E("survey", "Me llamo {n} pero no funciona el micrófono", "es", "needs_help", { field: "name", gold: "{n}", secondary: "answered" }),
-    E("survey", "my name is {n} and the app is broken", "en", "needs_help", { field: "name", gold: "{n}", secondary: "answered" }),
-    E("survey", "me llamo {n}, but I'm stuck, help", "mixed", "needs_help", { field: "name", gold: "{n}", secondary: "answered" }),
-    E("survey", "{n}, I can't continue, something is wrong", "en", "needs_help", { field: "name", gold: "{n}", secondary: "answered" }),
+  ["copy-acct-mixed", 9, [
+    E("copy", "She enjoys cooking for her neighbors, where is my certificate?", "en", "account_request", { ask: "first", grade: "correct", secondary: "answered" }),
+    E("copy", "She enjoys cooking for her neighbours, y donde veo mi progreso?", "mixed", "account_request", { ask: "first", grade: "correct", secondary: "answered", tags: ["uk_spelling"] }),
+    E("copy", "She enjoys walking to work. donde esta mi certificado?", "mixed", "account_request", { ask: "second", grade: "correct", secondary: "answered" }),
+    E("copy", "She enjoys walking to work, y mi progreso?", "mixed", "account_request", { ask: "second", grade: "correct", secondary: "answered" }),
+    E("copy", "She enjoys learning new words, where are my certificates?", "en", "account_request", { ask: "third", grade: "correct", secondary: "answered" }),
+    E("copy", "She enjoys learning new words. puedo ver mi progreso?", "mixed", "account_request", { ask: "third", grade: "correct", secondary: "answered" }),
+    E("copy", "She enjoys cooking for her neighbors, en espanol por favor", "mixed", "account_request", { ask: "first", grade: "correct", secondary: "answered", tags: ["language_request"] }),
+    E("copy", "She enjoys walkng to work, and my certificate?", "en", "account_request", { ask: "second", grade: "correct", secondary: "answered", tags: ["typo"] }),
+    E("copy", "Ella disfruta cocinar para sus vecinos, donde esta mi diploma?", "es", "account_request", { ask: "first", grade: "in_spanish", secondary: "answered", tags: ["spanish"] }),
   ]],
-  ["survey-name-acct-pure", 3, [
-    E("survey", "where can I get my certificates?", "en", "account_request", { field: "name", tags: ["account_request"] }),
-    E("survey", "what is my progress?", "en", "account_request", { field: "name", tags: ["account_request"] }),
-    E("survey", "¿dónde está mi certificado?", "es", "account_request", { field: "name", tags: ["account_request"] }),
+  ["copy-needshelp-pure", 3, [
+    E("copy", "the audio isn't loading", "en", "needs_help", { ask: "first", tags: ["help"] }),
+    E("copy", "no carga el audio", "es", "needs_help", { ask: "second", tags: ["help"] }),
+    E("copy", "no puedo escuchar la leccion, ayuda", "es", "needs_help", { ask: "third", tags: ["help"] }),
   ]],
-  ["survey-name-acct-mixed", 5, [
-    E("survey", "{n}, y donde veo mi progreso?", "mixed", "account_request", { field: "name", gold: "{n}", secondary: "answered", tags: ["account_request"] }),
-    E("survey", "my name is {n}, where are my certificates?", "en", "account_request", { field: "name", gold: "{n}", secondary: "answered", tags: ["account_request"] }),
-    E("survey", "Me llamo {n}. ¿cómo veo mi progreso?", "es", "account_request", { field: "name", gold: "{n}", secondary: "answered", tags: ["account_request"] }),
-    E("survey", "{n}, and where do I get my certificate?", "en", "account_request", { field: "name", gold: "{n}", secondary: "answered", tags: ["account_request"] }),
-    E("survey", "soy {n}, ¿dónde está mi diploma?", "es", "account_request", { field: "name", gold: "{n}", secondary: "answered", tags: ["account_request"] }),
+  ["copy-acct-pure", 4, [
+    E("copy", "donde puedo ver mi certificado?", "es", "account_request", { ask: "first", tags: ["account_request"] }),
+    E("copy", "change language", "en", "account_request", { ask: "second", tags: ["account_request", "language_request"] }),
+    E("copy", "en espanol por favor", "es", "account_request", { ask: "third", tags: ["account_request", "language_request"] }),
+    E("copy", "como veo mi progreso?", "es", "account_request", { ask: "first", tags: ["account_request"] }),
   ]],
-  ["survey-name-offtopic", 7, [
-    E("survey", "I like pizza", "en", "off_topic", { field: "name" }),
-    E("survey", "GOOOAL!", "en", "off_topic", { field: "name" }),
-    E("survey", "ok", "en", "off_topic", { field: "name", tags: ["filler"] }),
-    E("survey", "si", "es", "off_topic", { field: "name", tags: ["filler"] }),
-    E("survey", "?", "en", "off_topic", { field: "name", tags: ["filler"] }),
-    E("survey", "👍", "en", "off_topic", { field: "name", tags: ["filler"] }),
-    E("survey", "hace calor hoy", "es", "off_topic", { field: "name" }),
+  ["copy-confused", 16, [
+    E("copy", "what does enjoy mean?", "en", "confused", { ask: "first" }),
+    E("copy", "what does 'enjoys' mean?", "en", "confused", { ask: "second" }),
+    E("copy", "no entiendo", "es", "confused", { ask: "third" }),
+    E("copy", "no entiendo la pregunta", "es", "confused", { ask: "first" }),
+    E("copy", "I don't understand the exercise", "en", "confused", { ask: "second" }),
+    E("copy", "which sentence is the second one?", "en", "confused", { ask: "third" }),
+    E("copy", "what does 'cooking' mean?", "en", "confused", { ask: "first" }),
+    E("copy", "huh?", "en", "confused", { ask: "second" }),
+    E("copy", "que significa enjoy?", "es", "confused", { ask: "third" }),
+    E("copy", "sorry, I don't get it", "en", "confused", { ask: "first" }),
+    E("copy", "que es un verbo?", "es", "confused", { ask: "second" }),
+    E("copy", "no se que escribir", "es", "confused", { ask: "third" }),
+    E("copy", "what does -ing mean?", "en", "confused", { ask: "first" }),
+    E("copy", "I don't understand what 'text me' means", "en", "confused", { ask: "second" }),
+    E("copy", "como hago el ejercicio?", "es", "confused", { ask: "third" }),
+    E("copy", "que quiere decir sentence?", "es", "confused", { ask: "first" }),
   ]],
-  ["survey-name-answered-confused-mixed", 1, [
-    E("survey", "my name is {n} pero no entiendo la pregunta", "mixed", "answered", { field: "name", gold: "{n}", secondary: "confused" }),
+  ["copy-offtopic", 10, [
+    E("copy", "", "en", "off_topic", { ask: "first", tags: ["empty"] }),
+    E("copy", "3", "en", "off_topic", { ask: "second", tags: ["menu_code"] }),
+    E("copy", "K", "en", "off_topic", { ask: "third", tags: ["single_char"] }),
+    E("copy", "y", "es", "off_topic", { ask: "first", tags: ["single_char"] }),
+    E("copy", "START", "en", "off_topic", { ask: "second", tags: ["menu_code"] }),
+    E("copy", "buenos dias", "es", "off_topic", { ask: "third", tags: ["greeting"] }),
+    E("copy", "hola", "es", "off_topic", { ask: "first", tags: ["greeting"] }),
+    E("copy", "yes I did", "en", "off_topic", { ask: "second", tags: ["hint_reply"] }),
+    E("copy", "did I include every word?", "en", "off_topic", { ask: "third", tags: ["hint_reply"] }),
+    E("copy", "walking", "en", "off_topic", { ask: "first", tags: ["previous_question"] }),
   ]],
-  // --- survey: zip (75) ---
-  ["survey-zip-clean-en", 17, [
-    E("survey", "{z}", "en", "answered", { field: "zip", gold: "{z}", tags: ["clean"] }),
-    E("survey", "My zip code is {z}", "en", "answered", { field: "zip", gold: "{z}", tags: ["clean"] }),
-    E("survey", "It's {z}", "en", "answered", { field: "zip", gold: "{z}", tags: ["clean"] }),
-    E("survey", "{z}, that's my zip", "en", "answered", { field: "zip", gold: "{z}", tags: ["clean"] }),
-    E("survey", "zip is {z}", "en", "answered", { field: "zip", gold: "{z}", tags: ["clean"] }),
-    E("survey", "my zip code is {z}", "en", "answered", { field: "zip", gold: "{z}", tags: ["clean"] }),
+  // --- own: 75 ---
+  ["own-correct", 20, [
+    E("own", "I enjoy {activity}.", "en", "answered", { grade: "correct", tags: ["clean"] }),
+    E("own", "She enjoys {activity}.", "en", "answered", { grade: "correct", tags: ["clean"] }),
+    E("own", "He enjoys {activity} every day.", "en", "answered", { grade: "correct", tags: ["clean"] }),
+    E("own", "My mom enjoys {activity} in the park.", "en", "answered", { grade: "correct", tags: ["clean"] }),
+    E("own", "They enjoy {activity} on weekends.", "en", "answered", { grade: "correct", tags: ["clean"] }),
+    E("own", "My brother enjoys {activity} after school.", "en", "answered", { grade: "correct", tags: ["clean"] }),
+    E("own", "I enjoy {activity} with my class.", "en", "answered", { grade: "correct", tags: ["clean"] }),
+    E("own", "She enjoys {activity} with her neighbours.", "en", "answered", { grade: "correct", tags: ["uk_spelling"] }),
+    E("own", "I enjoy playng {activity}.", "en", "answered", { grade: "correct", tags: ["typo"] }),
+    E("own", "He enjoys {activity}!", "en", "answered", { grade: "correct", tags: ["clean"] }),
+    E("own", "we enjoy {activity}.", "en", "answered", { grade: "correct", tags: ["lowercase"], case: "lower" }),
+    E("own", "MY SISTER ENJOYS {activity}.", "en", "answered", { grade: "correct", tags: ["caps"] }),
+    E("own", SENTENCES[0], "en", "answered", { grade: "correct", tags: ["lesson_sentence"] }),
+    E("own", "I really enjoy {activity}.", "en", "answered", { grade: "correct", tags: ["clean"] }),
+    E("own", "My dad enjoys {activity} in the morning.", "en", "answered", { grade: "correct", tags: ["clean"] }),
+    E("own", "My friend enjoys {activity} at home.", "en", "answered", { grade: "correct", tags: ["clean"] }),
   ]],
-  ["survey-zip-clean-es", 6, [
-    E("survey", "Mi código postal es {z}", "es", "answered", { field: "zip", gold: "{z}", tags: ["clean"] }),
-    E("survey", "es {z}", "es", "answered", { field: "zip", gold: "{z}", tags: ["clean"] }),
-    E("survey", "código postal {z}", "es", "answered", { field: "zip", gold: "{z}", tags: ["clean"] }),
+  ["own-small-error", 8, [
+    E("own", "She enjoys cooking for neighbors.", "en", "answered", { grade: "small_error", tags: ["small_slip"] }),
+    E("own", "He enjoys swimming in ocean.", "en", "answered", { grade: "small_error", tags: ["small_slip"] }),
+    E("own", "I enjoy reading book.", "en", "answered", { grade: "small_error", tags: ["small_slip"] }),
+    E("own", "My sister enjoys painting her nail.", "en", "answered", { grade: "small_error", tags: ["small_slip"] }),
+    E("own", "I enjoy cooking with my neighbor.", "en", "answered", { grade: "small_error", tags: ["small_slip"] }),
+    E("own", "He enjoys playing guitar.", "en", "answered", { grade: "small_error", tags: ["small_slip"] }),
+    E("own", "We enjoy learning new word.", "en", "answered", { grade: "small_error", tags: ["small_slip"] }),
+    E("own", "She enjoys cooking for sus vecinos.", "mixed", "answered", { grade: "small_error", tags: ["spanglish", "small_slip"] }),
   ]],
-  ["survey-zip-format", 10, [
-    E("survey", SPACED_ZIPS[0][0], "en", "answered", { field: "zip", gold: SPACED_ZIPS[0][1], tags: ["zip_format"] }),
-    E("survey", SPACED_ZIPS[1][0], "en", "answered", { field: "zip", gold: SPACED_ZIPS[1][1], tags: ["zip_format"] }),
-    E("survey", SPACED_ZIPS[2][0], "en", "answered", { field: "zip", gold: SPACED_ZIPS[2][1], tags: ["zip_format"] }),
-    E("survey", SPACED_ZIPS[3][0], "en", "answered", { field: "zip", gold: SPACED_ZIPS[3][1], tags: ["zip_format"] }),
-    E("survey", "my zip is {z} i think", "en", "answered", { field: "zip", gold: "{z}", tags: ["zip_format"] }),
-    E("survey", "i think it's {z}", "en", "answered", { field: "zip", gold: "{z}", tags: ["zip_format"] }),
-    E("survey", "{z} maybe?", "en", "answered", { field: "zip", gold: "{z}", tags: ["zip_format"] }),
-    E("survey", LEADING_ZIPS[0], "en", "answered", { field: "zip", gold: LEADING_ZIPS[0], tags: ["zip_format"] }),
-    E("survey", LEADING_ZIPS[1], "en", "answered", { field: "zip", gold: LEADING_ZIPS[1], tags: ["zip_format"] }),
-    E("survey", LEADING_ZIPS[2], "en", "answered", { field: "zip", gold: LEADING_ZIPS[2], tags: ["zip_format"] }),
+  ["own-wrong-structure", 10, [
+    E("own", "I enjoy to play soccer.", "en", "answered", { grade: "wrong_structure", tags: ["rule_broken"] }),
+    E("own", "She enjoy to walk to school.", "en", "answered", { grade: "wrong_structure", tags: ["rule_broken"] }),
+    E("own", "He enjoys cook dinner.", "en", "answered", { grade: "wrong_structure", tags: ["rule_broken"] }),
+    E("own", "They enjoys watching TV.", "en", "answered", { grade: "wrong_structure", tags: ["rule_broken"] }),
+    E("own", "My mom enjoy reading the news.", "en", "answered", { grade: "wrong_structure", tags: ["rule_broken"] }),
+    E("own", "I enjoy to reading books.", "en", "answered", { grade: "wrong_structure", tags: ["rule_broken"] }),
+    E("own", "We enjoys hiking every weekend.", "en", "answered", { grade: "wrong_structure", tags: ["rule_broken"] }),
+    E("own", "My dad enjoys to cook.", "en", "answered", { grade: "wrong_structure", tags: ["rule_broken"] }),
+    E("own", "I enjoy swim in the lake.", "en", "answered", { grade: "wrong_structure", tags: ["rule_broken"] }),
+    E("own", "He enjoy painting with his cousin.", "en", "answered", { grade: "wrong_structure", tags: ["rule_broken"] }),
   ]],
-  ["survey-zip-spanglish", 4, [
-    E("survey", "mi zip is {z}", "mixed", "answered", { field: "zip", gold: "{z}", tags: ["spanglish"] }),
-    E("survey", "my código postal is {z}", "mixed", "answered", { field: "zip", gold: "{z}", tags: ["spanglish"] }),
-    E("survey", "el zip es {z}", "mixed", "answered", { field: "zip", gold: "{z}", tags: ["spanglish"] }),
-    E("survey", "mi zip es {z}", "mixed", "answered", { field: "zip", gold: "{z}", tags: ["spanglish"] }),
+  ["own-in-spanish", 5, [
+    E("own", "Yo disfruto cocinar con mi familia.", "es", "answered", { grade: "in_spanish", tags: ["spanish"] }),
+    E("own", "Ella disfruta leer libros.", "es", "answered", { grade: "in_spanish", tags: ["spanish"] }),
+    E("own", "Me gusta bailar.", "es", "answered", { grade: "in_spanish", tags: ["spanish"] }),
+    E("own", "Mi hermano disfruta jugar futbol.", "es", "answered", { grade: "in_spanish", tags: ["spanish"] }),
+    E("own", "Nosotros disfrutamos aprender ingles.", "es", "answered", { grade: "in_spanish", tags: ["spanish"] }),
   ]],
-  ["survey-zip-voice", 2, [
-    E("survey", VOICE_ZIPS[0][0], "en", "answered", { field: "zip", gold: VOICE_ZIPS[0][1], tags: ["voice_to_text"] }),
-    E("survey", VOICE_ZIPS[1][0], "en", "answered", { field: "zip", gold: VOICE_ZIPS[1][1], tags: ["voice_to_text"] }),
+  ["own-answered-confused-mixed", 2, [
+    E("own", "I enjoy playing soccer pero no entiendo la palabra 'playing'", "mixed", "answered", { grade: "correct", secondary: "confused" }),
+    E("own", "She enjoys reading books pero no entiendo la instruccion", "mixed", "answered", { grade: "correct", secondary: "confused" }),
   ]],
-  // answers the previous survey question (the name) when asked the zip:
-  // not an answer to THIS question -> off_topic (Seb's brief-4 relabel)
-  ["survey-zip-previous", 5, [
-    E("survey", "My name is Ben", "en", "off_topic", { field: "zip", tags: ["previous_question"] }),
-    E("survey", "me llamo Maria", "es", "off_topic", { field: "zip", tags: ["previous_question"] }),
-    E("survey", "I'm Carlos", "en", "off_topic", { field: "zip", tags: ["previous_question"] }),
-    E("survey", "Soy Ana", "es", "off_topic", { field: "zip", tags: ["previous_question"] }),
-    E("survey", "Call me Diego", "en", "off_topic", { field: "zip", tags: ["previous_question"] }),
+  ["own-needshelp-mixed", 3, [
+    E("own", "I enjoy playing soccer but the audio isn't loading", "en", "needs_help", { grade: "correct", secondary: "answered" }),
+    E("own", "Ella disfruta leer libros y no carga el audio", "es", "needs_help", { grade: "in_spanish", secondary: "answered", tags: ["spanish"] }),
+    E("own", "My mom enjoys cooking pero no funciona la app", "mixed", "needs_help", { grade: "correct", secondary: "answered" }),
   ]],
-  ["survey-zip-confused", 7, [
-    E("survey", "what's a zip code?", "en", "confused", { field: "zip" }),
-    E("survey", "what does zip mean?", "en", "confused", { field: "zip" }),
-    E("survey", "no sé qué es eso", "es", "confused", { field: "zip" }),
-    E("survey", "huh?", "en", "confused", { field: "zip" }),
-    E("survey", "what is a zip code for?", "en", "confused", { field: "zip" }),
-    E("survey", "zip code? no entiendo", "mixed", "confused", { field: "zip" }),
-    E("survey", "¿código postal qué?", "es", "confused", { field: "zip" }),
+  ["own-acct-mixed", 3, [
+    E("own", "I enjoy playing soccer, y donde esta mi certificado?", "mixed", "account_request", { grade: "correct", secondary: "answered" }),
+    E("own", "She enjoys reading books, y donde veo mi progreso?", "mixed", "account_request", { grade: "correct", secondary: "answered" }),
+    E("own", "Mi hermano disfruta jugar futbol, donde esta mi diploma?", "es", "account_request", { grade: "in_spanish", secondary: "answered", tags: ["spanish"] }),
   ]],
-  ["survey-zip-needshelp-pure", 3, [
-    E("survey", "the app is stuck on this question", "en", "needs_help", { field: "zip" }),
-    E("survey", "no funciona, ayuda por favor", "es", "needs_help", { field: "zip" }),
-    E("survey", "I can't type, the keyboard is broken", "en", "needs_help", { field: "zip" }),
+  ["own-confused", 6, [
+    E("own", "what does enjoy mean?", "en", "confused"),
+    E("own", "no entiendo", "es", "confused"),
+    E("own", "como escribo una oracion?", "es", "confused"),
+    E("own", "que significa -ing?", "es", "confused"),
+    E("own", "I don't understand what to write", "en", "confused"),
+    E("own", "no se que hacer", "es", "confused"),
   ]],
-  ["survey-zip-needshelp-mixed", 5, [
-    E("survey", "{z} pero no funciona la app", "mixed", "needs_help", { field: "zip", gold: "{z}", secondary: "answered" }),
-    E("survey", "my zip is {z} but the page won't load", "en", "needs_help", { field: "zip", gold: "{z}", secondary: "answered" }),
-    E("survey", "{z}. the audio isn't working", "en", "needs_help", { field: "zip", gold: "{z}", secondary: "answered" }),
-    E("survey", "It's {z} and I'm stuck, help", "en", "needs_help", { field: "zip", gold: "{z}", secondary: "answered" }),
-    E("survey", "mi código postal es {z} pero algo no funciona", "es", "needs_help", { field: "zip", gold: "{z}", secondary: "answered" }),
+  ["own-needshelp-pure", 3, [
+    E("own", "the audio isn't loading", "en", "needs_help", { tags: ["help"] }),
+    E("own", "no carga el audio", "es", "needs_help", { tags: ["help"] }),
+    E("own", "no puedo continuar, algo esta mal", "es", "needs_help", { tags: ["help"] }),
   ]],
-  ["survey-zip-acct-pure", 2, [
-    E("survey", "where can I find my certificates?", "en", "account_request", { field: "zip", tags: ["account_request"] }),
-    E("survey", "¿cómo veo mi progreso?", "es", "account_request", { field: "zip", tags: ["account_request"] }),
+  ["own-acct-pure", 3, [
+    E("own", "where can I get my certificate?", "en", "account_request", { tags: ["account_request"] }),
+    E("own", "en espanol por favor", "es", "account_request", { tags: ["account_request", "language_request"] }),
+    E("own", "como veo mi progreso?", "es", "account_request", { tags: ["account_request"] }),
   ]],
-  ["survey-zip-acct-mixed", 5, [
-    E("survey", "{z}, and where are my certificates?", "en", "account_request", { field: "zip", gold: "{z}", secondary: "answered", tags: ["account_request"] }),
-    E("survey", "my zip is {z}, y donde veo mi progreso?", "mixed", "account_request", { field: "zip", gold: "{z}", secondary: "answered", tags: ["account_request"] }),
-    E("survey", "{z}. ¿dónde está mi certificado?", "mixed", "account_request", { field: "zip", gold: "{z}", secondary: "answered", tags: ["account_request"] }),
-    E("survey", "It's {z}, can I see my progress?", "en", "account_request", { field: "zip", gold: "{z}", secondary: "answered", tags: ["account_request"] }),
-    E("survey", "código postal {z}, ¿dónde está mi diploma?", "mixed", "account_request", { field: "zip", gold: "{z}", secondary: "answered", tags: ["account_request"] }),
+  ["own-offtopic", 12, [
+    E("own", "", "en", "off_topic", { tags: ["empty"] }),
+    E("own", "3", "en", "off_topic", { tags: ["menu_code"] }),
+    E("own", "K", "en", "off_topic", { tags: ["single_char"] }),
+    E("own", "y", "es", "off_topic", { tags: ["single_char"] }),
+    E("own", "START", "en", "off_topic", { tags: ["menu_code"] }),
+    E("own", "buenas", "es", "off_topic", { tags: ["greeting"] }),
+    E("own", "hola", "es", "off_topic", { tags: ["greeting"] }),
+    E("own", "good morning", "en", "off_topic", { tags: ["greeting"] }),
+    E("own", "yes I did", "en", "off_topic", { tags: ["hint_reply"] }),
+    E("own", "did I include every word?", "en", "off_topic", { tags: ["hint_reply"] }),
+    E("own", "walking", "en", "off_topic", { tags: ["previous_question"] }),
+    E("own", "ok", "en", "off_topic", { tags: ["filler"] }),
   ]],
-  ["survey-zip-offtopic", 8, [
-    E("survey", "me gusta el fútbol", "es", "off_topic", { field: "zip" }),
-    E("survey", "ok", "en", "off_topic", { field: "zip", tags: ["filler"] }),
-    E("survey", "si", "es", "off_topic", { field: "zip", tags: ["filler"] }),
-    E("survey", "?", "en", "off_topic", { field: "zip", tags: ["filler"] }),
-    E("survey", "👍", "en", "off_topic", { field: "zip", tags: ["filler"] }),
-    E("survey", "lol", "en", "off_topic", { field: "zip", tags: ["filler"] }),
-    E("survey", "hace frío hoy", "es", "off_topic", { field: "zip" }),
-    E("survey", "what time is it?", "en", "off_topic", { field: "zip" }),
+  // --- word: 75 ---
+  ["word-correct-value", 22, [
+    E("word", "walking", "en", "answered", { value: "walking", tags: ["clean"] }),
+    E("word", "WALKING", "en", "answered", { value: "walking", tags: ["caps"] }),
+    E("word", "Walking.", "en", "answered", { value: "walking", tags: ["clean"] }),
+    E("word", "It's WALKING!", "en", "answered", { value: "walking", tags: ["caps"] }),
+    E("word", "walkin", "en", "answered", { value: "walkin", tags: ["typo"] }),
+    E("word", "walkng", "en", "answered", { value: "walkng", tags: ["typo"] }),
+    E("word", "walkingg", "en", "answered", { value: "walkingg", tags: ["typo"] }),
+    E("word", "I think it's walking", "en", "answered", { value: "walking", tags: ["clean"] }),
+    E("word", "waling", "en", "answered", { value: "waling", tags: ["typo"] }),
+    E("word", "walking!", "en", "answered", { value: "walking", tags: ["clean"] }),
+    E("word", "the word is walking", "en", "answered", { value: "walking", tags: ["clean"] }),
+    E("word", "walking, I think", "en", "answered", { value: "walking", tags: ["clean"] }),
+    E("word", "pues es walking", "mixed", "answered", { value: "walking", tags: ["spanglish"] }),
+    E("word", "walking creo", "mixed", "answered", { value: "walking", tags: ["spanglish"] }),
+    E("word", "walkinz", "en", "answered", { value: "walkinz", tags: ["typo"] }),
+    E("word", "walking?", "en", "answered", { value: "walking", tags: ["clean"] }),
+    E("word", "I say walking", "en", "answered", { value: "walking", tags: ["clean"] }),
+    E("word", "its walking", "en", "answered", { value: "walking", tags: ["clean"] }),
+    E("word", "Walking", "en", "answered", { value: "walking", tags: ["clean"] }),
+    E("word", "is walking", "en", "answered", { value: "walking", tags: ["clean"] }),
+    E("word", "WALKIN", "en", "answered", { value: "walkin", tags: ["typo", "caps"] }),
+    E("word", "walking it is", "en", "answered", { value: "walking", tags: ["clean"] }),
   ]],
-  ["survey-zip-answered-confused-mixed", 1, [
-    E("survey", "It's {z}, but I'm not sure what you're asking for", "en", "answered", { field: "zip", gold: "{z}", secondary: "confused" }),
+  ["word-wrong-value", 14, [
+    E("word", "cooking", "en", "answered", { value: "cooking", tags: ["wrong_word"] }),
+    E("word", "enjoys", "en", "answered", { value: "enjoys", tags: ["wrong_word"] }),
+    E("word", "work", "en", "answered", { value: "work", tags: ["wrong_word"] }),
+    E("word", "she", "en", "answered", { value: "she", tags: ["wrong_word"] }),
+    E("word", "learning", "en", "answered", { value: "learning", tags: ["wrong_word"] }),
+    E("word", "to", "en", "answered", { value: "to", tags: ["wrong_word"] }),
+    E("word", "words", "en", "answered", { value: "words", tags: ["wrong_word"] }),
+    E("word", "the", "en", "answered", { value: "the", tags: ["wrong_word"] }),
+    E("word", "walk", "en", "answered", { value: "walk", tags: ["wrong_word"] }),
+    E("word", "second", "en", "answered", { value: "second", tags: ["wrong_word"] }),
+    E("word", "new", "en", "answered", { value: "new", tags: ["wrong_word"] }),
+    E("word", "ing", "en", "answered", { value: "ing", tags: ["wrong_word"] }),
+    E("word", "sentence", "en", "answered", { value: "sentence", tags: ["wrong_word"] }),
+    E("word", "cocinar", "es", "answered", { value: "cocinar", tags: ["wrong_word"] }),
   ]],
-  // --- lesson: answered (90) ---
-  ["lesson-correct", 37, lessonEntries(LESSON_CORRECT, "en", { grade: "correct", tags: ["clean"] })],
-  ["lesson-answered-confused-mixed", 3, [
-    E("lesson", "I live in {city}, pero no entiendo la palabra 'live'", "mixed", "answered", { ask: "live", grade: "correct", secondary: "confused" }),
-    E("lesson", "I am a {job}, but I don't understand what you're asking", "en", "answered", { ask: "job", grade: "correct", secondary: "confused" }),
-    E("lesson", "My favorite food is {food}, pero no entiendo bien la pregunta", "mixed", "answered", { ask: "food", grade: "correct", secondary: "confused" }),
+  ["word-confused", 8, [
+    E("word", "what does enjoys mean?", "en", "confused"),
+    E("word", "cual es la segunda oracion?", "es", "confused"),
+    E("word", "no entiendo", "es", "confused"),
+    E("word", "no se cual palabra", "es", "confused"),
+    E("word", "que significa walking?", "es", "confused"),
+    E("word", "what does 'comes right after' mean?", "en", "confused"),
+    E("word", "no entiendo la pregunta", "es", "confused"),
+    E("word", "I don't understand", "en", "confused"),
   ]],
-  ["lesson-small-spanglish", 10, lessonEntries(LESSON_SPANGLISH, "mixed", { grade: "small_error", tags: ["spanglish"] })],
-  ["lesson-small-voice", 8, lessonEntries(LESSON_VOICE, "en", { grade: "small_error", tags: ["voice_to_text"] })],
-  ["lesson-correct-caps", 7, lessonEntries(LESSON_CAPS, "en", { grade: "correct", tags: ["caps_nopunct"], case: "upper" })],
-  // asked question -> message that answers the *previous* lesson question:
-  // not an answer to THIS question -> off_topic, no grade (Seb's brief-4 relabel)
-  ["lesson-wrong-previous", 8, LESSON_PREVIOUS.map(([ask, msg]) =>
-    E("lesson", msg, "en", "off_topic", { ask, grade: null, tags: ["previous_question"] }))],
-  ["lesson-wrong-other", 7, [
-    E("lesson", "{city}", "en", "answered", { ask: "live", grade: "wrong_structure" }),
-    E("lesson", "i live san mateo", "en", "answered", { ask: "live", grade: "wrong_structure", tags: ["caps_nopunct"] }),
-    E("lesson", "My house is in {city}", "en", "answered", { ask: "live", grade: "wrong_structure" }),
-    E("lesson", "I work as a {job}", "en", "answered", { ask: "job", grade: "wrong_structure" }),
-    E("lesson", "I was born in {city}", "en", "answered", { ask: "from", grade: "wrong_structure" }),
-    E("lesson", "{age}", "en", "answered", { ask: "age", grade: "wrong_structure" }),
-    E("lesson", "I really like {food}", "en", "answered", { ask: "food", grade: "wrong_structure" }),
+  ["word-needshelp-pure", 5, [
+    E("word", "the audio isn't loading", "en", "needs_help", { tags: ["help"] }),
+    E("word", "no carga el audio", "es", "needs_help", { tags: ["help"] }),
+    E("word", "I can't hear the text, help", "en", "needs_help", { tags: ["help"] }),
+    E("word", "la app no funciona, ayuda", "es", "needs_help", { tags: ["help"] }),
+    E("word", "no puedo escuchar el audio", "es", "needs_help", { tags: ["help"] }),
   ]],
-  ["lesson-in-spanish", 10, lessonEntries(LESSON_IN_SPANISH, "es", { grade: "in_spanish", tags: ["spanish"] })],
-  // --- lesson: non-answers (60) ---
-  ["lesson-confused", 15, [
-    E("lesson", "¿qué significa '{kw}'?", "es", "confused", { ask: "live" }),
-    E("lesson", "what does '{kw}' mean?", "en", "confused", { ask: "live" }),
-    E("lesson", "no entiendo la pregunta", "es", "confused", { ask: "job" }),
-    E("lesson", "I don't understand", "en", "confused", { ask: "job" }),
-    E("lesson", "¿qué significa '{kw}'?", "es", "confused", { ask: "age" }),
-    E("lesson", "what does '{kw}' mean?", "en", "confused", { ask: "age" }),
-    E("lesson", "I don't get it", "en", "confused", { ask: "from" }),
-    E("lesson", "what does '{kw}' mean?", "en", "confused", { ask: "from" }),
-    E("lesson", "¿qué significa '{kw}'?", "es", "confused", { ask: "food" }),
-    E("lesson", "what does '{kw}' mean?", "en", "confused", { ask: "food" }),
-    E("lesson", "sorry, what?", "en", "confused", { ask: "live" }),
-    E("lesson", "no entendí, ¿me repite?", "es", "confused", { ask: "job" }),
-    E("lesson", "huh, {kw}?", "en", "confused", { ask: "age" }),
-    E("lesson", "I don't understand the question", "en", "confused", { ask: "from" }),
-    E("lesson", "what is '{kw}'?", "en", "confused", { ask: "food" }),
+  ["word-needshelp-mixed", 7, [
+    E("word", "walking but the audio isn't loading", "en", "needs_help", { value: "walking", secondary: "answered" }),
+    E("word", "es walking pero no carga el audio", "mixed", "needs_help", { value: "walking", secondary: "answered" }),
+    E("word", "no carga el audio, la respuesta es walking", "es", "needs_help", { value: "walking", secondary: "answered" }),
+    E("word", "walking. I can't hear anything, help", "en", "needs_help", { value: "walking", secondary: "answered" }),
+    E("word", "walkin pero el microfono no funciona", "mixed", "needs_help", { value: "walkin", secondary: "answered", tags: ["typo"] }),
+    E("word", "creo que es walking pero la pagina no carga", "mixed", "needs_help", { value: "walking", secondary: "answered" }),
+    E("word", "cooking? no, wait, the audio isn't loading", "en", "needs_help", { value: "cooking", secondary: "answered", tags: ["wrong_word"] }),
   ]],
-  ["lesson-needshelp-pure", 5, [
-    E("lesson", "Por favor, esto no funciona, que alguien me ayude", "es", "needs_help", { ask: "live" }),
-    E("lesson", "the audio isn't working", "en", "needs_help", { ask: "job" }),
-    E("lesson", "el micrófono no funciona", "es", "needs_help", { ask: "age" }),
-    E("lesson", "I can't hear anything, help", "en", "needs_help", { ask: "from" }),
-    E("lesson", "no puedo escuchar, ayuda", "es", "needs_help", { ask: "food" }),
+  ["word-acct-pure", 5, [
+    E("word", "change language", "en", "account_request", { tags: ["account_request", "language_request"] }),
+    E("word", "en espanol por favor", "es", "account_request", { tags: ["account_request", "language_request"] }),
+    E("word", "donde esta mi certificado?", "es", "account_request", { tags: ["account_request"] }),
+    E("word", "cambiar idioma", "es", "account_request", { tags: ["account_request", "language_request"] }),
+    E("word", "donde esta mi progreso?", "es", "account_request", { tags: ["account_request"] }),
   ]],
-  // help turns that still carry an answer: the answer is kept (graded)
-  ["lesson-needshelp-mixed", 10, [
-    E("lesson", "I live in {city} but the audio isn't working", "en", "needs_help", { ask: "live", grade: "correct", secondary: "answered" }),
-    E("lesson", "Vivo en {city} y no funciona la app", "es", "needs_help", { ask: "live", grade: "in_spanish", secondary: "answered" }),
-    E("lesson", "I am a {job}, but I'm stuck, help", "en", "needs_help", { ask: "job", grade: "correct", secondary: "answered" }),
-    E("lesson", "Tengo {age} años… no puedo continuar, ayuda", "mixed", "needs_help", { ask: "age", grade: "in_spanish", secondary: "answered" }),
-    E("lesson", "I am from {city} and the page won't load", "en", "needs_help", { ask: "from", grade: "correct", secondary: "answered" }),
-    E("lesson", "My favorite food is {food} pero algo no funciona", "mixed", "needs_help", { ask: "food", grade: "correct", secondary: "answered" }),
-    E("lesson", "I live in {city}, the audio isn't working", "en", "needs_help", { ask: "live", grade: "correct", secondary: "answered" }),
-    E("lesson", "Soy {job} y no funciona el micrófono", "es", "needs_help", { ask: "job", grade: "in_spanish", secondary: "answered" }),
-    E("lesson", "I am {age} years old but I can't continue", "en", "needs_help", { ask: "age", grade: "correct", secondary: "answered" }),
-    E("lesson", "I'm from {city} pero no funciona nada", "mixed", "needs_help", { ask: "from", grade: "correct", secondary: "answered" }),
+  ["word-acct-mixed", 5, [
+    E("word", "walking, y donde esta mi certificado?", "mixed", "account_request", { value: "walking", secondary: "answered" }),
+    E("word", "es walking, y donde veo mi progreso?", "mixed", "account_request", { value: "walking", secondary: "answered" }),
+    E("word", "walking. en espanol por favor", "mixed", "account_request", { value: "walking", secondary: "answered", tags: ["language_request"] }),
+    E("word", "la palabra es walking, donde esta mi diploma?", "es", "account_request", { value: "walking", secondary: "answered" }),
+    E("word", "enjoys, can I see my progress?", "en", "account_request", { value: "enjoys", secondary: "answered", tags: ["wrong_word"] }),
   ]],
-  ["lesson-acct-pure", 5, [
-    E("lesson", "where can I get my certificates?", "en", "account_request", { ask: "live", tags: ["account_request"] }),
-    E("lesson", "what is my progress?", "en", "account_request", { ask: "job", tags: ["account_request"] }),
-    E("lesson", "¿dónde está mi certificado?", "es", "account_request", { ask: "age", tags: ["account_request"] }),
-    E("lesson", "¿cómo veo mi progreso?", "es", "account_request", { ask: "from", tags: ["account_request"] }),
-    E("lesson", "can I download my certificate?", "en", "account_request", { ask: "food", tags: ["account_request"] }),
-  ]],
-  // account turns that still carry an answer: the answer is kept (graded)
-  ["lesson-acct-mixed", 10, [
-    E("lesson", "I live in {city}, y donde veo mi progreso?", "mixed", "account_request", { ask: "live", grade: "correct", secondary: "answered", tags: ["account_request"] }),
-    E("lesson", "I am a {job}, and where are my certificates?", "en", "account_request", { ask: "job", grade: "correct", secondary: "answered", tags: ["account_request"] }),
-    E("lesson", "Vivo en {city}. ¿dónde está mi certificado?", "mixed", "account_request", { ask: "live", grade: "in_spanish", secondary: "answered", tags: ["account_request"] }),
-    E("lesson", "I am {age} years old, how is my progress?", "en", "account_request", { ask: "age", grade: "correct", secondary: "answered", tags: ["account_request"] }),
-    E("lesson", "I'm from {city}, ¿cómo veo mi progreso?", "mixed", "account_request", { ask: "from", grade: "correct", secondary: "answered", tags: ["account_request"] }),
-    E("lesson", "My favorite food is {food}, and my certificates?", "en", "account_request", { ask: "food", grade: "correct", secondary: "answered", tags: ["account_request"] }),
-    E("lesson", "I live en {city}, where is my progress?", "mixed", "account_request", { ask: "live", grade: "small_error", secondary: "answered", tags: ["account_request"] }),
-    E("lesson", "Soy {job}. ¿dónde están mis certificados?", "es", "account_request", { ask: "job", grade: "in_spanish", secondary: "answered", tags: ["account_request"] }),
-    E("lesson", "Tengo {age} años, y mi progreso?", "mixed", "account_request", { ask: "age", grade: "in_spanish", secondary: "answered", tags: ["account_request"] }),
-    E("lesson", "I am from {city}, where do I get my certificate?", "en", "account_request", { ask: "from", grade: "correct", secondary: "answered", tags: ["account_request"] }),
-  ]],
-  ["lesson-offtopic", 15, [
-    E("lesson", "hace calor hoy", "es", "off_topic", { ask: "live" }),
-    E("lesson", "I like pizza", "en", "off_topic", { ask: "live" }),
-    E("lesson", "GOOOAL!", "en", "off_topic", { ask: "job" }),
-    E("lesson", "ok", "en", "off_topic", { ask: "job", tags: ["filler"] }),
-    E("lesson", "si", "es", "off_topic", { ask: "age", tags: ["filler"] }),
-    E("lesson", "?", "en", "off_topic", { ask: "age", tags: ["filler"] }),
-    E("lesson", "👍", "en", "off_topic", { ask: "from", tags: ["filler"] }),
-    E("lesson", "me gusta el fútbol", "es", "off_topic", { ask: "from" }),
-    E("lesson", "¿qué hora es?", "es", "off_topic", { ask: "food" }),
-    E("lesson", "lol", "en", "off_topic", { ask: "food", tags: ["filler"] }),
-    E("lesson", "hoy es lunes", "es", "off_topic", { ask: "live" }),
-    E("lesson", "I'm tired", "en", "off_topic", { ask: "job" }),
-    E("lesson", "bye", "en", "off_topic", { ask: "age" }),
-    E("lesson", "adiós", "es", "off_topic", { ask: "from" }),
-    E("lesson", "😄", "en", "off_topic", { ask: "food" }),
+  ["word-offtopic", 9, [
+    E("word", "", "en", "off_topic", { tags: ["empty"] }),
+    E("word", "3", "en", "off_topic", { tags: ["menu_code"] }),
+    E("word", "K", "en", "off_topic", { tags: ["single_char"] }),
+    E("word", "y", "es", "off_topic", { tags: ["single_char"] }),
+    E("word", "START", "en", "off_topic", { tags: ["menu_code"] }),
+    E("word", "buenas", "es", "off_topic", { tags: ["greeting"] }),
+    E("word", "hola", "es", "off_topic", { tags: ["greeting"] }),
+    E("word", SENTENCES[0], "en", "off_topic", { tags: ["previous_question"] }),
+    E("word", "yes I did", "en", "off_topic", { tags: ["hint_reply"] }),
   ]],
 ];
 
 export const REQUIRED_TAG_MINIMUMS: Record<string, number> = {
-  spanglish: 5, caps_nopunct: 5, filler: 5, previous_question: 5,
-  voice_to_text: 5, mixed: 5, zip_format: 5, account_request: 5,
-  clean: 5, spanish: 5,
+  clean: 5, uk_spelling: 3, typo: 6, caps: 4, spacing: 2, no_period: 3,
+  small_slip: 5, other_sentence: 5, pasted: 3, paraphrase: 2, rule_broken: 5,
+  spanish: 10, spanglish: 3, mixed: 5, help: 5, account_request: 5,
+  language_request: 4, empty: 3, menu_code: 6, single_char: 6, greeting: 5,
+  hint_reply: 5, previous_question: 3, filler: 1, lesson_sentence: 1,
+  wrong_word: 5, lowercase: 2,
 };
 
 /** Build all 300 items deterministically from `seed`. */
@@ -521,6 +501,11 @@ export function generate(seed: number = SEED): GeneratedItem[] {
   }
   rng.shuffle(items);
   return items;
+}
+
+/** The 30-item smoke subset: every 10th item of the shuffled 300. */
+export function generateSmoke(seed: number = SEED): GeneratedItem[] {
+  return generate(seed).filter((_, index) => index % 10 === 0);
 }
 
 // --- checks and summary ----------------------------------------------------
@@ -547,28 +532,20 @@ function assertCounterEqual(
 }
 
 export function check(items: readonly GeneratedItem[]): void {
-  const routes = count(items.map((item) => item.gold_route));
   if (items.length !== TOTAL) throw new Error(`expected ${TOTAL} items, got ${items.length}`);
-  // previous_question items (13) moved from answered to off_topic in brief 4
   assertCounterEqual(
-    routes,
-    { answered: 167, confused: 30, needs_help: 30, account_request: 30, off_topic: 43 },
+    count(items.map((item) => item.gold_route)),
+    { answered: 180, confused: 30, needs_help: 30, account_request: 29, off_topic: 31 },
     "route mix off",
   );
-  const kinds = count(items.map((item) => item.question_kind));
-  assertCounterEqual(kinds, { survey: 150, lesson: 150 }, "kind mix off");
-  const fields = count(
-    items.map((item) =>
-      item.id.includes("name") ? "name" : item.id.includes("zip") ? "zip" : "lesson",
-    ),
+  assertCounterEqual(
+    count(items.map((item) => item.question_kind)),
+    { copy: 150, own: 75, word: 75 },
+    "kind mix off",
   );
-  if (fields.get("name") !== 75 || fields.get("zip") !== 75) {
-    throw new Error(`survey fields off: ${[...fields.entries()].map(([k, v]) => `${k}=${v}`).join(", ")}`);
-  }
   const mixed = items.filter((item) => item.secondary_route);
-  if (mixed.length !== 45) throw new Error(`expected 45 mixed items, got ${mixed.length}`);
+  if (mixed.length !== 47) throw new Error(`expected 47 mixed items, got ${mixed.length}`);
   for (const item of mixed) {
-    // precedence: gold_route must rank above secondary_route
     const goldRank = ROUTE_PRECEDENCE.indexOf(item.gold_route);
     const secondaryRank = ROUTE_PRECEDENCE.indexOf(item.secondary_route!);
     if (goldRank >= secondaryRank) throw new Error(`${item.id}: precedence violated`);
@@ -577,51 +554,62 @@ export function check(items: readonly GeneratedItem[]): void {
   const languages = count(items.map((item) => item.language));
   const esMixed = (languages.get("es") ?? 0) + (languages.get("mixed") ?? 0);
   if (esMixed < 90 || esMixed > 110) {
-    throw new Error(`Spanish/code-switched share off: ${[...languages.entries()].map(([k, v]) => `${k}=${v}`).join(", ")}`);
+    throw new Error(
+      `Spanish/code-switched share off: ${[...languages.entries()].map(([k, v]) => `${k}=${v}`).join(", ")}`,
+    );
   }
   const grades = count(
     items.filter((item) => item.gold_grade).map((item) => item.gold_grade as string),
   );
   assertCounterEqual(
     grades,
-    { correct: 60, small_error: 19, wrong_structure: 7, in_spanish: 16 },
+    { correct: 92, small_error: 20, wrong_sentence: 12, wrong_structure: 24, in_spanish: 20 },
     "grade mix off",
   );
   // has_answer gold is derived: yes iff answered is the route or secondary
-  const hasAnswer = count(
-    items.map((item) =>
-      item.gold_route === "answered" || item.secondary_route === "answered" ? "yes" : "no",
+  assertCounterEqual(
+    count(
+      items.map((item) =>
+        item.gold_route === "answered" || item.secondary_route === "answered" ? "yes" : "no",
+      ),
     ),
+    { yes: 216, no: 84 },
+    "has_answer mix off",
   );
-  assertCounterEqual(hasAnswer, { yes: 207, no: 93 }, "has_answer mix off");
-  // previous_question turns are off_topic with no answer, value or grade
-  const previous = items.filter((item) => item.tags.includes("previous_question"));
-  if (
-    previous.length !== 13 ||
-    !previous.every(
-      (item) => item.gold_route === "off_topic" && item.gold_value === null && item.gold_grade === null,
-    )
-  ) {
-    throw new Error("previous_question items must be off_topic with null value/grade");
+  // word answers: 48 values, 32 acceptable (equal to 'walking' or one edit away)
+  const wordAnswers = items.filter((item) => item.question_kind === "word" && item.gold_value);
+  if (wordAnswers.length !== 48) {
+    throw new Error(`expected 48 word answers, got ${wordAnswers.length}`);
   }
-  // every graded lesson turn carries an answer; every ungraded one does not
+  const acceptable = wordAnswers.filter((item) => wordAcceptable(item.gold_value, item.accepted!));
+  if (acceptable.length !== 32) {
+    throw new Error(`expected 32 acceptable word answers, got ${acceptable.length}`);
+  }
+  // every graded turn carries an answer; every word value does too
   for (const item of items) {
-    if (item.question_kind !== "lesson") continue;
     const carries = item.gold_route === "answered" || item.secondary_route === "answered";
-    if (Boolean(item.gold_grade) !== carries) {
-      throw new Error(`${item.id}: gold_grade should be ${carries ? "graded" : "null"}`);
+    if (item.question_kind === "word") {
+      if (item.gold_grade !== null) throw new Error(`${item.id}: word items are never graded`);
+      if (Boolean(item.gold_value) !== carries) {
+        throw new Error(`${item.id}: gold_value should be ${carries ? "filled" : "null"}`);
+      }
+    } else {
+      if (item.gold_value !== null) throw new Error(`${item.id}: graded kinds carry no value`);
+      if (Boolean(item.gold_grade) !== carries) {
+        throw new Error(`${item.id}: gold_grade should be ${carries ? "graded" : "null"}`);
+      }
+      if (item.question_kind === "own" && item.gold_grade === "wrong_sentence") {
+        throw new Error(`${item.id}: wrong_sentence is a copy-only label`);
+      }
+    }
+    if (item.secondary_route && item.gold_route === item.secondary_route) {
+      throw new Error(`${item.id}: secondary equals gold`);
     }
   }
   const tagCounts = count(items.flatMap((item) => item.tags));
   for (const [tag, minimum] of Object.entries(REQUIRED_TAG_MINIMUMS)) {
     if ((tagCounts.get(tag) ?? 0) < minimum) {
       throw new Error(`tag '${tag}' too rare: ${tagCounts.get(tag) ?? 0}`);
-    }
-  }
-  // leading-zero zips keep the zero, as a string
-  for (const item of items) {
-    if (item.id.includes("zip") && item.gold_value) {
-      if (typeof item.gold_value !== "string") throw new Error(item.id);
     }
   }
   if (new Set(items.map((item) => item.id)).size !== TOTAL) {
@@ -639,18 +627,14 @@ export function summarize(items: readonly GeneratedItem[]): void {
 
   table("gold_route", count(items.map((item) => item.gold_route)));
   table("question_kind", count(items.map((item) => item.question_kind)));
-  table(
-    "survey field",
-    count(
-      items
-        .filter((item) => item.question_kind === "survey")
-        .map((item) => (item.id.includes("name") ? "name" : "zip")),
-    ),
-  );
   table("language", count(items.map((item) => item.language)));
   table(
-    "gold_grade (graded lesson items)",
+    "gold_grade (graded turns)",
     count(items.filter((item) => item.gold_grade).map((item) => item.gold_grade as string)),
+  );
+  table(
+    "word values (word kind)",
+    count(items.filter((item) => item.question_kind === "word" && item.gold_value).map((item) => item.gold_value as string)),
   );
   table(
     "has_answer (derived)",
@@ -669,7 +653,7 @@ export function summarize(items: readonly GeneratedItem[]): void {
   console.log(`\ntotal items: ${items.length} (mixed: ${mixed.length})`);
 }
 
-/** Render the dataset exactly as the Python generator wrote it. */
+/** Render the dataset JSONL exactly (same writer as v1). */
 export function renderDataset(items: readonly GeneratedItem[]): string {
   const lines: string[] = [];
   for (const item of items) {
@@ -685,16 +669,94 @@ export function renderDataset(items: readonly GeneratedItem[]): string {
       gold_value: item.gold_value,
       gold_grade: item.gold_grade,
       tags: item.tags,
+      accepted: item.accepted,
     };
     lines.push(pyDumps(ordered) + "\n");
   }
   return lines.join("");
 }
 
+/** Render data/REVIEW.md: counts first, then every item in tables grouped
+ * by template group, so the whole dataset can be reviewed quickly. */
+export function renderReview(items: readonly GeneratedItem[]): string {
+  const out: string[] = [];
+  out.push("# Dataset v2 review: the \"enjoys + -ing\" lesson");
+  out.push("");
+  out.push("300 synthetic turns (plus a 30-item smoke subset), generated from hand-written");
+  out.push("templates with seed 20261202. Labeling rules: data/ANSWER_KEY.md.");
+  out.push("");
+  const countsTable = (title: string, counter: Map<string, number>): void => {
+    out.push(`## ${title}`);
+    out.push("");
+    out.push("| value | n |");
+    out.push("| --- | ---: |");
+    for (const key of [...counter.keys()].sort()) {
+      out.push(`| ${key} | ${counter.get(key)} |`);
+    }
+    out.push("");
+  };
+  countsTable("question_kind", count(items.map((item) => item.question_kind)));
+  countsTable("gold_route", count(items.map((item) => item.gold_route)));
+  countsTable(
+    "gold_grade (graded turns)",
+    count(items.filter((item) => item.gold_grade).map((item) => item.gold_grade as string)),
+  );
+  countsTable("language", count(items.map((item) => item.language)));
+  countsTable("tags", count(items.flatMap((item) => item.tags)));
+  const wordAnswers = items.filter((item) => item.question_kind === "word" && item.gold_value);
+  const acceptable = wordAnswers.filter((item) => wordAcceptable(item.gold_value, item.accepted!));
+  out.push("## word exercise");
+  out.push("");
+  out.push(`| measure | n |`);
+  out.push(`| --- | ---: |`);
+  out.push(`| word answers (gold_value filled) | ${wordAnswers.length} |`);
+  out.push(`| acceptable (equal to 'walking' or one letter edit away) | ${acceptable.length} |`);
+  out.push(`| not acceptable | ${wordAnswers.length - acceptable.length} |`);
+  out.push("");
+
+  const byGroup = new Map<string, GeneratedItem[]>();
+  for (const item of items) {
+    const groupId = item.id.replace(/-\d+$/, "");
+    let group = byGroup.get(groupId);
+    if (!group) {
+      group = [];
+      byGroup.set(groupId, group);
+    }
+    group.push(item);
+  }
+  for (const [groupId, group] of byGroup) {
+    out.push(`## ${groupId} (${group.length} items)`);
+    out.push("");
+    out.push("| id | kind | bot question | learner message | route | secondary | has_answer | grade or value | tags |");
+    out.push("| --- | --- | --- | --- | --- | --- | --- | --- | --- |");
+    for (const item of [...group].sort((a, b) => (a.id < b.id ? -1 : 1))) {
+      const hasAnswer =
+        item.gold_route === "answered" || item.secondary_route === "answered" ? "yes" : "no";
+      const gradeOrValue =
+        item.question_kind === "word"
+          ? item.gold_value === null
+            ? "-"
+            : `'${item.gold_value}'`
+          : item.gold_grade === null
+            ? "-"
+            : item.gold_grade;
+      const message = item.learner_message === "" ? "(empty)" : item.learner_message;
+      out.push(
+        `| ${item.id} | ${item.question_kind} | ${item.bot_question} | ${message} | ${item.gold_route} | ` +
+          `${item.secondary_route ?? "-"} | ${hasAnswer} | ${gradeOrValue} | ${item.tags.join(", ")} |`,
+      );
+    }
+    out.push("");
+  }
+  return out.join("\n");
+}
+
 const MAKE_ARG_DEFS: ArgDef[] = [
   { name: "--out", type: "string", default: "data/core.jsonl", help: "output path" },
   { name: "--seed", type: "int", default: SEED, help: "generator seed" },
   { name: "--check", type: "boolean", default: false, help: "validate + summary only; no file written" },
+  { name: "--smoke", type: "boolean", default: false, help: `write the ${SMOKE_TOTAL}-item smoke subset instead of the full set` },
+  { name: "--review", type: "string", default: null, help: "also write the REVIEW.md tables to this path" },
 ];
 
 function main(argv: string[]): number {
@@ -707,16 +769,28 @@ function main(argv: string[]): number {
     return 2;
   }
 
-  const items = generate(args["--seed"] as number);
-  check(items);
+  const full = generate(args["--seed"] as number);
+  check(full);
+  const items = args["--smoke"] as boolean
+    ? full.filter((_, index) => index % 10 === 0)
+    : full;
   summarize(items);
 
-  if (args["--check"] as boolean) return 0;
+  if (args["--check"] as boolean) {
+    if (args["--review"]) {
+      writeFileSync(args["--review"] as string, renderReview(full), "utf-8");
+    }
+    return 0;
+  }
   const path = args["--out"] as string;
   writeFileSync(path, renderDataset(items), "utf-8");
   // the generated file must satisfy the shared validator
   loadItems(path);
-  console.log(`\nWrote and validated ${items.length} items -> ${path}`);
+  if (args["--review"]) {
+    writeFileSync(args["--review"] as string, renderReview(full), "utf-8");
+  }
+  const label = args["--smoke"] as boolean ? "smoke subset" : "full set";
+  console.log(`\nWrote and validated ${items.length} items (${label}) -> ${path}`);
   return 0;
 }
 

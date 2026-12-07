@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { GLMAdapter, FIREWORKS_MODEL_ID, WORKERS_MODEL_ID, labelProbabilitiesFromLogprobs, parseJsonObject } from "../src/models/glm.ts";
 import { LABELS } from "../src/tasks.ts";
-import { chatRaw, FakeClient, makeItem } from "./helpers.ts";
+import { chatRaw, FakeClient, makeItem, makeWordItem, OWN_Q, SENTENCE_1 } from "./helpers.ts";
 
 test("glm route asks for a JSON object at low reasoning effort", async () => {
   const client = new FakeClient(chatRaw('{"label": "account_request"}'));
@@ -45,7 +45,8 @@ test("glm has_answer prompt rules out earlier questions", async () => {
   const adapter = new GLMAdapter(client);
   const item = makeItem({
     gold_route: "needs_help", secondary_route: "answered", gold_grade: "correct",
-    learner_message: "I live in Lima but the audio isn't working", tags: ["mixed"],
+    learner_message: "She enjoys cooking for her neighbors but the audio isn't working",
+    tags: ["mixed"],
   });
   const result = await adapter.has_answer(item);
   const user = (client.calls[0][1].messages as any[])[1].content as string;
@@ -82,21 +83,26 @@ test("glm logprobs variant answers a bare word with probabilities", async () => 
   assert.ok(result.probabilities!.yes > 0.99);
 });
 
-test("glm grade and extract", async () => {
+test("glm grade prompt carries the lesson rule and the expected answer", async () => {
   const client = new FakeClient(chatRaw('{"label": "correct"}'));
   const adapter = new GLMAdapter(client);
   const result = await adapter.grade(makeItem());
   assert.equal(result.prediction, "correct");
   const user = (client.calls[0][1].messages as any[])[1].content as string;
-  assert.ok(user.includes("I live in <city>"));
+  assert.ok(user.includes("Expected answer: \"She enjoys cooking for her neighbors.\""));
+  assert.ok(user.includes("the verb after enjoy/enjoys takes -ing"));
+  assert.ok(user.includes("wrong_sentence"));
+});
 
-  const client2 = new FakeClient(chatRaw('{"value": "Ben"}'));
-  const adapter2 = new GLMAdapter(client2);
-  const item = makeItem({
-    question_kind: "survey", expected_pattern: null, gold_grade: null, gold_value: "Ben",
-    bot_question: "What's your name?", learner_message: "Call me Ben",
-  });
-  assert.equal((await adapter2.extract(item)).prediction, "Ben");
+test("glm extract prompt is about the exercise question", async () => {
+  const client = new FakeClient(chatRaw('{"value": "walking"}'));
+  const adapter = new GLMAdapter(client);
+  const item = makeWordItem();
+  const result = await adapter.extract(item);
+  assert.equal(result.prediction, "walking");
+  const user = (client.calls[0][1].messages as any[])[1].content as string;
+  assert.ok(user.includes("Exercise question:"));
+  assert.ok(user.includes(item.bot_question));
 });
 
 test("glm grade requires a gold grade", async () => {
@@ -120,10 +126,7 @@ test("glm parse failures are recorded, never silently retried", async () => {
   assert.ok(result2.error!.startsWith("invalid_label"));
 
   const adapter3 = new GLMAdapter(new FakeClient(chatRaw('{"value": 5}')));
-  const item3 = makeItem({
-    question_kind: "survey", expected_pattern: null, gold_grade: null, gold_value: "Ben",
-    bot_question: "What's your name?", learner_message: "Call me Ben",
-  });
+  const item3 = makeWordItem();
   const result3 = await adapter3.extract(item3);
   assert.equal(result3.prediction, "5"); // str(value) like Python
 });
@@ -194,4 +197,18 @@ test("label probabilities from logprobs", () => {
   assert.ok(Math.abs(total - 1.0) < 1e-12);
   assert.ok(probs.account_request > 0.9);
   assert.equal(labelProbabilitiesFromLogprobs([], LABELS.route), null);
+});
+
+test("glm grade prompt on an own item shows the rule, not a sentence", async () => {
+  const client = new FakeClient(chatRaw('{"label": "correct"}'));
+  const adapter = new GLMAdapter(client);
+  const own = makeItem({
+    question_kind: "own", bot_question: OWN_Q,
+    expected_pattern: "enjoy(s) + verb-ing, any content (the learner's own sentence)",
+    learner_message: "I enjoy reading.", accepted: null,
+  });
+  await adapter.grade(own);
+  const user = (client.calls[0][1].messages as any[])[1].content as string;
+  assert.ok(user.includes('Expected answer: "enjoy(s) + verb-ing'));
+  assert.ok(!user.includes(SENTENCE_1));
 });

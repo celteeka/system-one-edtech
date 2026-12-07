@@ -51,13 +51,18 @@ export function gradeQuestion(expectedPattern: string) {
   return {
     type: "choice",
     instructions:
-      "Grade the learner's answer to the bot's lesson question against the " +
-      `expected answer pattern "${expectedPattern}".`,
+      "Grade the learner's answer to the bot's lesson exercise against the " +
+      `expected answer "${expectedPattern}". The lesson rule: the verb after ` +
+      "enjoy/enjoys takes -ing.",
     criteria: {
-      correct: "Answers in English and follows the expected pattern.",
-      small_error: "Follows the pattern with a small grammar or spelling mistake.",
+      correct:
+        "Copies the expected sentence, or (own sentences) follows enjoy(s) + verb-ing with the learner's own content. Case, spacing, final punctuation, UK spelling and a one-letter typo still count.",
+      small_error:
+        "Follows the rule with one small slip: a dropped small word or a singular/plural slip.",
+      wrong_sentence:
+        "A different sentence from the lesson text, or more than one sentence pasted (copy exercises).",
       wrong_structure:
-        "In English but does not follow the pattern, or is not an answer to the question.",
+        "Breaks the enjoy(s) + verb-ing rule, or paraphrases instead of copying (copy exercises).",
       in_spanish: "Answers the question but in Spanish.",
     },
   };

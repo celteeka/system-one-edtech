@@ -1,20 +1,28 @@
-/** Shared test fixtures, mirroring the Python tests' helpers. */
+/** Shared test fixtures for dataset v2 (the "enjoys + -ing" lesson). */
 
 import { Item } from "../src/dataset.ts";
 import type { CallResult } from "../src/client.ts";
 import type { Row } from "../src/metrics.ts";
 
+export const SENTENCE_1 = "She enjoys cooking for her neighbors.";
+export const SENTENCE_2 = "She enjoys walking to work.";
+export const SENTENCE_3 = "She enjoys learning new words.";
+export const COPY_Q1 = "Text me the first sentence you see in the text.";
+export const OWN_Q = "Now write your own sentence. What do you enjoy doing?";
+export const WORD_Q = "Which word comes right after 'enjoys' in the second sentence? Text me one word.";
+
 export function makeItem(overrides: Record<string, unknown> = {}): Item {
   const data: Record<string, unknown> = {
-    id: "lesson-1",
-    question_kind: "lesson",
-    bot_question: "Where do you live?",
-    expected_pattern: "I live in <city>",
-    learner_message: "I live in San Mateo",
+    id: "copy-1",
+    question_kind: "copy",
+    bot_question: COPY_Q1,
+    expected_pattern: SENTENCE_1,
+    learner_message: SENTENCE_1,
     gold_route: "answered",
     gold_grade: "correct",
     language: "en",
-    tags: ["lesson"],
+    tags: ["copy"],
+    accepted: SENTENCE_1,
   };
   Object.assign(data, overrides);
   return new Item(
@@ -29,14 +37,31 @@ export function makeItem(overrides: Record<string, unknown> = {}): Item {
     (data.gold_grade ?? null) as string | null,
     (data.secondary_route ?? null) as string | null,
     (data.tags ?? []) as string[],
+    (data.accepted ?? null) as string | null,
   );
+}
+
+export function makeWordItem(overrides: Record<string, unknown> = {}): Item {
+  return makeItem({
+    id: "word-1",
+    question_kind: "word",
+    bot_question: WORD_Q,
+    expected_pattern: null,
+    learner_message: "walking",
+    gold_route: "answered",
+    gold_value: "walking",
+    gold_grade: null,
+    accepted: "walking",
+    tags: ["word"],
+    ...overrides,
+  });
 }
 
 export function makeRow(overrides: Record<string, unknown> = {}): Row {
   const row: Row = {
     model: "m",
-    task: "route",
-    gold: "answered",
+    task: "grade",
+    gold: "correct",
     prediction: null,
     probabilities: null,
     error: null,
@@ -115,20 +140,4 @@ export function clairicRaw(value: string): Record<string, unknown> {
     truncated: false,
     usage: { input_tokens: 20, output_tokens: 4 },
   };
-}
-
-export function zipItem(overrides: Record<string, unknown> = {}): Item {
-  return makeItem({
-    id: "z1",
-    question_kind: "survey",
-    bot_question: "What's your zip code?",
-    learner_message: "It's 94 402",
-    gold_route: "answered",
-    expected_pattern: null,
-    gold_grade: null,
-    gold_value: "94402",
-    language: "en",
-    tags: ["zip"],
-    ...overrides,
-  });
 }

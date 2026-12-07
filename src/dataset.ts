@@ -1,4 +1,12 @@
-/** JSONL dataset loading and validation. */
+/** JSONL dataset loading and validation (dataset v2: the "enjoys + -ing" lesson).
+ *
+ * Three exercise kinds, one lesson: `copy` (text me a sentence from the
+ * text), `own` (write your own enjoy(s) + verb-ing sentence) and `word`
+ * (text me the word after 'enjoys'). Copy and own are graded; word is
+ * extracted. `accepted` carries the pipe-separated accepted answers a
+ * strict-match LMS would configure: the target sentence for copy, the
+ * accepted word for word, null for own (nothing to match strictly).
+ */
 
 import {
   EXTRACT,
@@ -12,20 +20,21 @@ import {
 import { pyRepr, pyReprTuple } from "./pyjson.ts";
 import { readFileSync } from "node:fs";
 
-export const KINDS: readonly string[] = ["survey", "lesson"];
+export const KINDS: readonly string[] = ["copy", "own", "word"];
 
 export class Item {
   readonly id: string;
-  readonly question_kind: string; // survey | lesson
+  readonly question_kind: string; // copy | own | word
   readonly bot_question: string;
-  readonly learner_message: string;
+  readonly learner_message: string; // may be empty (the empty-message item)
   readonly gold_route: string;
   readonly language: string; // en | es | mixed
-  readonly expected_pattern: string | null; // lesson only
-  readonly gold_value: string | null; // survey only; null when not given
-  readonly gold_grade: string | null; // lesson only; null when no answer inside
+  readonly expected_pattern: string | null; // copy: the target sentence; own: the rule; word: null
+  readonly gold_value: string | null; // word only: the word given, lowercased; null when not given
+  readonly gold_grade: string | null; // copy/own only; null when no answer inside
   readonly secondary_route: string | null; // second intent of a mixed item
   readonly tags: readonly string[];
+  readonly accepted: string | null; // pipe-separated accepted answers (copy/word); null for own
 
   constructor(
     id: string,
@@ -39,6 +48,7 @@ export class Item {
     gold_grade: string | null = null,
     secondary_route: string | null = null,
     tags: readonly string[] = [],
+    accepted: string | null = null,
   ) {
     this.id = id;
     this.question_kind = question_kind;
@@ -51,28 +61,30 @@ export class Item {
     this.gold_grade = gold_grade;
     this.secondary_route = secondary_route;
     this.tags = tags;
+    this.accepted = accepted;
   }
 
   /** Derived gold for the has_answer task: yes iff the turn carries an
-   * answer (answered is the gold route or the secondary route).
-   *
-   * previous_question turns count as yes for routing consistency (the
-   * learner is answering, just the wrong/previous question) even though
-   * their gold_value stays null. */
+   * answer (answered is the gold route or the secondary route). */
   get has_answer_gold(): string {
     const answered = this.gold_route === "answered" || this.secondary_route === "answered";
     return answered ? "yes" : "no";
   }
+
+  /** The turn carries an answer (so extract/grade gold is filled). */
+  get carries_answer(): boolean {
+    return this.gold_route === "answered" || this.secondary_route === "answered";
+  }
 }
 
 export function tasksForItem(item: Item): string[] {
-  // Route and has_answer apply to every learner message. Extract and grade
-  // run on every item with a non-null gold, so they are measured
-  // independently of routing errors.
+  // Route and has_answer apply to every learner message. Word extraction and
+  // copy/own grading run on every item with a non-null gold, so they are
+  // measured independently of routing errors.
   const tasks = [ROUTE, HAS_ANSWER];
-  if (item.question_kind === "survey" && item.gold_value !== null) {
+  if (item.question_kind === "word" && item.gold_value !== null) {
     tasks.push(EXTRACT);
-  } else if (item.question_kind === "lesson" && item.gold_grade !== null) {
+  } else if (item.question_kind !== "word" && item.gold_grade !== null) {
     tasks.push(GRADE);
   }
   return tasks;
@@ -102,8 +114,12 @@ export class ValueError extends Error {}
 
 function buildItem(path: string, lineNo: number, data: Record<string, unknown>): Item {
   const where = `${path}:${lineNo}`;
-  for (const key of ["id", "question_kind", "bot_question", "learner_message", "gold_route"]) {
+  for (const key of ["id", "question_kind", "bot_question", "gold_route"]) {
     if (!data[key]) throw new ValueError(`${where}: missing or empty field ${pyRepr(key)}`);
+  }
+  // The learner message may legitimately be empty (the empty-message item).
+  if (typeof data.learner_message !== "string") {
+    throw new ValueError(`${where}: learner_message must be a string (it may be empty)`);
   }
   const kind = String(data.question_kind);
   if (!KINDS.includes(kind)) {
@@ -154,32 +170,61 @@ function buildItem(path: string, lineNo: number, data: Record<string, unknown>):
     (data.gold_grade as string | null | undefined) ?? null,
     secondaryRoute,
     (data.tags as readonly string[] | undefined)?.map(String) ?? [],
+    (data.accepted as string | null | undefined) ?? null,
   );
-  if (kind === "survey") {
-    // gold_value stays null when the message does not give it.
+  const carriesAnswer = item.carries_answer;
+  if (kind === "word") {
     if (item.expected_pattern) {
-      throw new ValueError(`${where}: survey items must not have expected_pattern`);
+      throw new ValueError(`${where}: word items must not have expected_pattern`);
+    }
+    if (!item.accepted) {
+      throw new ValueError(`${where}: word items need accepted (the accepted word)`);
+    }
+    if (item.gold_grade !== null) {
+      throw new ValueError(`${where}: word items must have gold_grade null`);
+    }
+    if (carriesAnswer && item.gold_value === null) {
+      throw new ValueError(
+        `${where}: word items whose route or secondary route is 'answered' need a gold_value`,
+      );
+    }
+    if (!carriesAnswer && item.gold_value !== null) {
+      throw new ValueError(
+        `${where}: word items with no answer inside must have gold_value null`,
+      );
     }
   } else {
+    // copy and own are graded against the lesson rule / target sentence
     if (!item.expected_pattern) {
-      throw new ValueError(`${where}: lesson items need expected_pattern`);
+      throw new ValueError(`${where}: ${kind} items need expected_pattern`);
     }
-    const carriesAnswer =
-      goldRoute === "answered" || item.secondary_route === "answered";
+    if (kind === "copy" && !item.accepted) {
+      throw new ValueError(`${where}: copy items need accepted (the target sentence)`);
+    }
+    if (kind === "own" && item.accepted !== null) {
+      throw new ValueError(`${where}: own items must have accepted null`);
+    }
+    if (item.gold_value !== null) {
+      throw new ValueError(`${where}: ${kind} items must have gold_value null`);
+    }
     if (carriesAnswer) {
       // The turn contains an answer (even inside a help/account turn):
       // the answer is kept, so it must be graded.
       if (!LABELS[GRADE].includes(item.gold_grade as string)) {
         throw new ValueError(
-          `${where}: lesson items whose route or secondary route is ` +
-            `'answered' need a gold_grade from ${pyReprTuple(LABELS[GRADE])}, got ` +
-            `${pyRepr(item.gold_grade)}`,
+          `${where}: ${kind} items whose route or secondary route is 'answered' need a ` +
+            `gold_grade from ${pyReprTuple(LABELS[GRADE])}, got ${pyRepr(item.gold_grade)}`,
+        );
+      }
+      if (kind === "own" && item.gold_grade === "wrong_sentence") {
+        throw new ValueError(
+          `${where}: own items cannot be wrong_sentence (copy-only label)`,
         );
       }
     } else if (item.gold_grade !== null) {
-      // No answer inside: grade is null (extract/grade never run).
+      // No answer inside: grade is null (grade never runs).
       throw new ValueError(
-        `${where}: lesson items with no answer inside (gold_route ` +
+        `${where}: ${kind} items with no answer inside (gold_route ` +
           `${pyRepr(goldRoute)}, secondary ${pyRepr(item.secondary_route)}) must have ` +
           `gold_grade null`,
       );
