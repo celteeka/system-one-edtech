@@ -1,0 +1,21 @@
+{
+  "name": "system-one-edtech",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Benchmark harness for Cloudflare Workers AI models on EdTech learner chat",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --test \"tests/*.test.ts\"",
+    "benchmark": "node src/run.ts",
+    "metrics": "node src/metrics.ts",
+    "make-dataset": "node scripts/make_dataset.ts"
+  },
+  "devDependencies": {
+    "@types/node": "24.10.1",
+    "typescript": "5.9.3"
+  }
+}
