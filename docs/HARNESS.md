@@ -1,68 +1,73 @@
 # Harness
 
 How to run the benchmark, what each file does, and everything in the model
-schemas that surprised us or that we had to guess. Written after dev brief 1
-(smoke run, commit `e3d9d1f`) and updated for dev brief 2 (Fireworks
-baseline, task changes, the 300-turn dataset; no API calls were made for
-brief 2 — the Fireworks terms issue is on HOLD).
+schemas that surprised us or that we had to guess. Updated for the
+TypeScript port (dev brief 3) and dataset v2, the "enjoys + -ing" lesson
+(dev brief 4). No API calls were made for the v2 work; the strict baseline
+and the end-to-end test run fully offline.
 
 ## Setup
 
 ```bash
-uv sync                       # creates .venv with httpx (+ pytest for dev)
+nvm use                       # Node 24 (.nvmrc)
+npm ci                        # typescript + @types/node (dev deps only)
 cp .env.example .env          # then fill in the keys you need
 ```
 
 Credentials are loaded from `.env` at runtime and are never printed, logged
-or written to any result file. `CLOUDFLARE_ACCOUNT_ID` / `CLOUDFLARE_API_TOKEN`
-serve the Workers AI models (clef, clairic); `FIREWORKS_API_KEY` serves the
-GLM baseline when `--glm-provider fireworks` (the default). Only the
-credentials of the providers actually in a run are required.
+or written to any result file. `CLOUDFLARE_ACCOUNT_ID` /
+`CLOUDFLARE_API_TOKEN` serve the Workers AI models (clef, clairic);
+`FIREWORKS_API_KEY` serves the GLM baseline when `--glm-provider fireworks`
+(the default). Only the credentials of the providers actually in a run are
+required; the `strict` baseline needs none.
 
 ## Running
 
 ```bash
 # the full set of models (do not run until the lead approves the dataset)
-uv run python -m src.run --models clef,clef-flash,clairic,clairic-flash,glm \
+npm run benchmark -- --models clef,clef-flash,clairic,clairic-flash,glm,strict \
     --data data/core.jsonl --run-id core --max-calls <budget>
 
 # regenerate / check the dataset (deterministic, no API calls)
-uv run python scripts/make_dataset.py            # writes data/core.jsonl
-uv run python scripts/make_dataset.py --check    # validate + summary only
+npm run make-dataset                                        # writes data/core.jsonl
+npm run make-dataset -- --check                             # validate + summary only
+npm run make-dataset -- --smoke --out data/smoke.jsonl      # the 30-item subset
+npm run make-dataset -- --review data/REVIEW.md             # review tables for all 300
 
 # metrics (prints tables, writes summary.json in the folder)
-uv run python -m src.metrics --results results/<run-id>
+npm run metrics -- --results results/<run-id>
 
-# rescore an old run against the current dataset (no new API calls; gold is
-# re-derived, extract/grade rows whose gold became null are dropped; writes
-# summary.rescored.json and leaves summary.json untouched)
-uv run python -m src.metrics --results results/<run-id> --data data/core.jsonl
+# rescore an old run against the current dataset (no new API calls; gold and
+# accepted answers are re-derived, extract/grade rows whose gold became null
+# are dropped; writes summary.rescored.json and leaves summary.json untouched)
+npm run metrics -- --results results/<run-id> --data data/core.jsonl
 
 # hybrid pipeline score (repeatable; defaults to the two standard hybrids
 # clef+glm-grade and clef+glm-grade+glm-extract)
-uv run python -m src.metrics --results results/<run-id> \
+npm run metrics -- --results results/<run-id> \
     --hybrid route=clef,has_answer=clef,grade=glm,extract=clairic
 
 # subset runs for side tests (ids or a stratified sample; manifest records it)
-uv run python -m src.run --models clef-bundled --data data/core.jsonl \
+npm run benchmark -- --models clef-bundled --data data/core.jsonl \
     --sample 60 --seed 1 --run-id bundled-60 --max-calls <budget>
-uv run python -m src.run --models clef --data data/core.jsonl --ids-file ids.txt ...
+npm run benchmark -- --models clef --data data/core.jsonl --ids-file ids.txt ...
 
-# offline tests (no API calls)
-uv run pytest -q
+# offline tests (no API calls; includes an end-to-end strict run + metrics)
+npm test
 ```
 
-If a run crashes halfway, resume without re-spending calls — already-complete
+If a run crashes halfway, resume without re-spending calls - already-complete
 (model, item) pairs are skipped:
 
 ```bash
-uv run python -m src.run --append --models clairic,glm --run-id core \
+npm run benchmark -- --append --models clairic,glm --run-id core \
     --max-calls 17 --calls-already 13
 ```
 
 - `--max-calls` (default 50) is a hard budget guard counted per HTTP attempt,
   including retries, **across all providers** (the clients share one budget).
-  It stops the run and marks `stopped_early` in the manifest.
+  It stops the run and marks `stopped_early` in the manifest. The strict
+  baseline never spends calls.
 - `--glm-provider {fireworks,workers}` picks the transport for the GLM
   baseline: Fireworks `accounts/fireworks/models/glm-5p3` (default) or
   Workers AI `@cf/zai-org/glm-5.3`. Both speak the OpenAI chat-completions
@@ -70,157 +75,161 @@ uv run python -m src.run --append --models clairic,glm --run-id core \
 - `--calls-already` seeds the manifest total after a crash; the manifest's
   `max_calls` records `calls-already + max-calls`.
 - `results/<run-id>/results.jsonl` holds one row per (item, model, task) with
-  the raw model response, gold, prediction, probabilities, per-attempt
-  latency (`latency_ms`), total-with-retries latency (`latency_total_ms`),
-  attempts, usage, and the request settings used; `manifest.json` pins model
-  ids, observed model strings, settings, date, git commit, item count, the
-  subset used (if any), calls made; `summary.json` is written by metrics
-  (`summary.rescored.json` when rescoring with `--data`).
-- `--ids-file` runs exactly the listed item ids; `--sample N --seed S` draws
-  a deterministic subset stratified by gold route (largest-remainder
+  the raw model response, gold, the item's `accepted` answers, prediction,
+  probabilities, per-attempt latency (`latency_ms`), total-with-retries
+  latency (`latency_total_ms`), attempts, usage, and the request settings
+  used; `manifest.json` pins model ids, observed model strings, settings,
+  date, git commit, item count, the subset used (if any), calls made;
+  `summary.json` is written by metrics (`summary.rescored.json` when
+  rescoring with `--data`).
+- `--ids-file` runs exactly the listed item ids; `--sample N --seed S` draws a
+  deterministic subset stratified by gold route (largest-remainder
   allocation), so bundled vs separate variants can be compared on the same
-  items — metrics prints the flip rate (share of items where the two
+  items - metrics prints the flip rate (share of items where the two
   variants' predictions differ, per task).
+
+## Dataset v2 in one paragraph
+
+One lesson: "in English, two verbs can't sit next to each other, so the
+second one takes -ing", with the sentences "She enjoys cooking for her
+neighbors." / "She enjoys walking to work." / "She enjoys learning new
+words." Three exercises: `copy` (text me a sentence from the text, graded
+against it), `own` (write your own enjoy(s) + verb-ing sentence, graded on
+the rule), `word` (text me the word after 'enjoys', extracted; the accepted
+word is `walking`). Grade labels: correct, small_error, wrong_sentence
+(copy only), wrong_structure, in_spanish. UK spelling and one-letter typos
+are correct (Seb's D1, D2); paraphrases on copy are wrong_structure (D4);
+acceptable = correct + small_error (D8). Routes, precedence, mixed intents,
+has_answer and answers-kept-in-help/account-turns work as in v1. Rules and
+examples: `data/ANSWER_KEY.md`; all 300 items: `data/REVIEW.md`.
 
 ## Files
 
 | File | What it does |
 | --- | --- |
-| `src/tasks.py` | Task names (route, has_answer, extract, grade), label sets, route precedence (`needs_help` > `account_request` > `answered` > `confused` > `off_topic`). |
-| `src/config.py` | Loads `.env` into the environment without exposing values. |
-| `src/client.py` | HTTP clients with shared retry/budget/latency plumbing: `WorkersAIClient` (Cloudflare REST, per-model URL, `result`/`success` envelope) and `FireworksClient` (OpenAI-compatible chat completions, fixed URL). Retries 429/5xx **and transport errors** with backoff; records the successful attempt's latency plus total-with-retries; `CallBudget` counts attempts across providers. |
-| `src/dataset.py` | JSONL loader + validation (language, secondary_route/mixed tag, answers-kept grade rules). `Item.has_answer_gold` derives the has_answer gold. `tasks_for_item()`: route and has_answer always; extract/grade only on items with a non-null gold (measured independently of routing errors). |
-| `src/models/base.py` | `TaskResult` (prediction, probabilities, raw, latencies, usage, error, extras, attempts) and the `Adapter` interface with `route`/`extract`/`grade`, a per-task default `evaluate()` and a `settings` property recorded in results. |
-| `src/models/clef.py` | Clef decision adapter; route criteria include `account_request`. Default: route, has_answer and grade in **separate** requests (has_answer uses Clef's noul yes/no question type and yields {"yes": p, "no": 1-p}); `clef-bundled` / `clef-flash-bundled` variants batch route+grade into one call, with has_answer still on its own. |
-| `src/models/clairic.py` | Clairic extraction adapter. Keeps `confidence`, `p_null`, `guess`, `span`, `valid`, `failure_reason` in `extras`; zip questions get a `^\d{5}(-\d{4})?$` pattern hint. The `-norm` side-test variants preprocess zip messages only: spelled digits (en/es) → digits, digit-group separators collapsed (`normalize_zip_message`, pure); the preprocessed text is recorded in `extras.preprocessed_message`. |
-| `src/models/glm.py` | GLM-5.3 baseline on a pluggable transport (Fireworks by default, Workers AI via `--glm-provider workers`). Tasks: route, has_answer, extract, grade. `response_format: json_object`, `temperature: 0`, `reasoning_effort: "low"`; records `finish_reason`, where reasoning appeared and reasoning tokens per call. Parse failures are recorded, never silently retried. `glm-logprobs` asks for the bare label and derives label probabilities from `top_logprobs` (5). |
-| `src/run.py` | CLI: model selection, provider-aware credentials, shared budget, append/resume, subset runs (`--ids-file`, `--sample N --seed S` stratified by gold route), manifest with settings and subset info. |
-| `src/metrics.py` | Accuracy, macro-F1, multiclass Brier, ECE (10 bins), p50/p95 latency (successful attempt), parse-failure rate; **mixed-item accuracy** reported separately; extraction exact + normalized match where None==None counts and zips compare digit-wise; **pipeline score** (route → if has_answer → extract/grade; a turn is correct only if every step it ran is correct); **rescore** (`--data`: re-derive gold, drop null-gold rows); **hybrid** pipelines (`--hybrid task=model,...`, two defaults); **flip rate** between bundled and separate variants. |
-| `scripts/make_dataset.py` | Seeded, deterministic generator for `data/core.jsonl` (300 hand-templated items, no LLM). Self-validating: asserts the route/kind/language/mixed/grade/has_answer mix and runs the shared validator on the output. |
-| `data/smoke.jsonl` | 9 hand-written items covering every labeling rule: clean answers, previous_question (null value), ALL-CAPS (correct), in_spanish, pure help, mixed help with a kept answer, confused. |
+| `src/tasks.ts` | Task names (route, has_answer, extract, grade), label sets (grade gains `wrong_sentence` in v2), route precedence (`needs_help` > `account_request` > `answered` > `confused` > `off_topic`). |
+| `src/config.ts` | Loads `.env` into the environment without exposing values. |
+| `src/client.ts` | HTTP clients with shared retry/budget/latency plumbing: `WorkersAIClient` (Cloudflare REST, per-model URL, `result`/`success` envelope) and `FireworksClient` (OpenAI-compatible chat completions, fixed URL). Retries 429/5xx **and transport errors** with backoff; records the successful attempt's latency plus total-with-retries; `CallBudget` counts attempts across providers. Transport is injectable, so tests mock responses with no network. |
+| `src/dataset.ts` | JSONL loader + validation for the v2 kinds (copy/own/word): accepted-answer rules, answers-kept grade rules, empty-message items allowed. `Item.has_answer_gold` derives the has_answer gold; `accepted` carries the pipe-separated answers a strict-match LMS would configure. |
+| `src/models/base.ts` | `TaskResult` (prediction, probabilities, raw, latencies, usage, error, extras, attempts) and the `Adapter` interface with `route`/`extract`/`grade`/`has_answer`, a per-task default `evaluate()` and a `settings` property recorded in results. |
+| `src/models/clef.ts` | Clef decision adapter; route criteria include `account_request`. Default: route, has_answer and grade in **separate** requests (has_answer uses Clef's noul yes/no question type and yields {"yes": p, "no": 1-p}); `clef-bundled` / `clef-flash-bundled` variants batch route+grade into one call, with has_answer still on its own. The grade question carries the five v2 labels, the target sentence and the lesson rule. |
+| `src/models/clairic.ts` | Clairic extraction adapter for the word exercise. Keeps `confidence`, `p_null`, `guess`, `span`, `valid`, `failure_reason` in `extras`; the field spec asks for the one word the learner texted, or null. |
+| `src/models/glm.ts` | GLM-5.3 baseline on a pluggable transport (Fireworks by default, Workers AI via `--glm-provider workers`). Tasks: route, has_answer, extract, grade. `response_format: json_object`, `temperature: 0`, `reasoning_effort: "low"`; records `finish_reason`, where reasoning appeared and reasoning tokens per call. Parse failures are recorded, never silently retried. `glm-logprobs` asks for the bare label and derives label probabilities from `top_logprobs` (5). |
+| `src/models/strict.ts` | The strict-match baseline ($0, no network, no routing): trim, lowercase, drop one final period, exact match against the item's pipe-separated accepted answers. Copy: `correct` on a match, else not acceptable. Own: no output (counted as not acceptable, noted in the summary). Word: the whole trimmed lowercase message as the value. |
+| `src/run.ts` | CLI: model selection (strict included), provider-aware credentials, shared budget, append/resume, subset runs (`--ids-file`, `--sample N --seed S` stratified by gold route), manifest with settings and subset info; rows record `accepted`. |
+| `src/metrics.ts` | Accuracy, macro-F1, multiclass Brier, ECE (10 bins), p50/p95 latency (successful attempt), parse-failure rate; mixed-item accuracy; per-label recall; extraction exact + normalized match; pipeline score; rescore (`--data`); hybrid pipelines; flip rate; and the v2 **acceptance** block: per approach, overall and per kind, false rejections (acceptable gold marked not acceptable) and false acceptances (not-acceptable gold marked acceptable), with the one-letter-edit rule for the word exercise. |
+| `scripts/make_dataset.ts` | Seeded, deterministic generator for `data/core.jsonl` (300 hand-templated v2 items, no LLM), the smoke subset and `data/REVIEW.md`. Self-validating: asserts the route/kind/language/mixed/grade/has_answer/word mix and runs the shared validator on the output. |
 | `data/core.jsonl` | The 300-item dataset (see `data/ANSWER_KEY.md`). |
-| `data/ANSWER_KEY.md` | Labeling rules: precedence, small_error vs wrong_structure, when `gold_value`/`gold_grade` are null, zip canonicalization. |
-| `tests/test_offline.py` | 52 offline tests: metrics math (incl. None==None extraction matching, digit-wise zip match, mixed accuracy, has_answer Brier, pipeline score, rescore, hybrid specs, flip rates), dataset validation, adapters with fake clients (incl. has_answer calls, Clef noul parsing, clairic-norm preprocessing), both HTTP clients over `httpx.MockTransport` (retry, budget sharing, truncation, envelope), dataset generator determinism and Seb's labeling decisions, runner subset selection. No API calls. |
+| `data/smoke.jsonl` | The 30-item smoke subset (every 10th item of the shuffled 300). |
+| `data/ANSWER_KEY.md` | v2 labeling rules, Seb's decisions D1-D8, and the checked mix. |
+| `data/REVIEW.md` | Every item in tables grouped by template, with counts per kind, route, grade, language and tag, for the lead's review. |
+| `tests/` | node:test suites: metric math (incl. acceptance and the one-letter-edit rule), dataset validation, adapters with fake clients (clef noul parsing, clairic word spec, strict matching), both HTTP clients over mocked transports, the generator (counts, determinism, spec patterns, no v1 leftovers), runner subset selection, and an offline end-to-end strict run scored by the metrics CLI. No API calls. |
+| `archive/v1/` | The v1 dataset (survey answers) and its runs, kept so the old numbers stay reproducible; dropped before the repo goes public. |
 
-## Model → task coverage
+## Model -> task coverage
 
 | Model | route | has_answer | extract | grade | Notes |
 | --- | --- | --- | --- | --- | --- |
 | `clef` / `clef-flash` | yes | yes (noul) | no | yes | separate requests by default. |
 | `clef-bundled` / `clef-flash-bundled` | yes | yes (own call) | no | yes | route+grade batched; has_answer always its own call. |
-| `clairic` / `clairic-flash` | no | no | yes | no | |
-| `clairic-norm` / `clairic-flash-norm` | no | no | yes | no | side test: zip-message preprocessing before extraction. |
+| `clairic` / `clairic-flash` | no | no | yes | no | word extraction. |
 | `glm` | yes | yes | yes | yes | one call per task; Fireworks or Workers transport. |
-| `glm-logprobs` | yes (with probabilities) | yes (with probabilities) | yes (same as glm) | yes (with probabilities) | bare-label output; probabilities from `top_logprobs` (5); exercised on the Fireworks smoke run. |
+| `glm-logprobs` | yes (with probabilities) | yes (with probabilities) | yes (same as glm) | yes (with probabilities) | bare-label output; probabilities from `top_logprobs` (5). |
+| `strict` | no | no | yes | yes | $0, no network; copy graded by exact match, own no output, word = whole message. |
 
-Call cost per item: clef models 3 on answered lesson turns (route, has_answer,
-grade), fewer elsewhere; clairic 1; glm 1 per task. For the full 300-item
-core.jsonl that is roughly: clef ~800, clairic ~160, glm ~800 calls — the
-lead sizes `--max-calls` accordingly (batched variants halve the clef
-route+grade share).
+Call cost per item: clef models 3 on answered copy/own turns (route,
+has_answer, grade), fewer elsewhere; clairic 1 on answered word turns; glm
+1 per task; strict 0. For the full 300-item core.jsonl that is roughly:
+clef ~700, clairic ~100, glm ~700 calls (batched variants halve the clef
+route+grade share) - the lead sizes `--max-calls` accordingly.
 
-## Status of runs so far
+## Judgment calls worth reviewing (v2)
 
-- `results/smoke-20261201/` (brief 1): clef, clef-flash, clairic,
-  clairic-flash completed on `data/smoke.jsonl`; glm rows are HTTP 403
-  errors from the Cloudflare Workers Free plan (the baseline has since moved
-  to Fireworks).
-- `results/smoke2-fireworks/` (brief 2, after Seb lifted the hold): `glm`
-  and `glm-logprobs` on the pre-brief-3 `data/smoke.jsonl` (6 items), exactly
-  20 Fireworks calls, no retries, no errors. All 20 predictions matched gold
-  (route, grade and extraction). Findings: `finish_reason: "stop"` on every
-  call; no `reasoning_content` field and clean `content` (see item 7 below);
-  `usage.completion_tokens_details.reasoning_tokens` present but **0 on all
-  20 calls** — with `reasoning_effort: "low"` GLM-5.3 did no reasoning at
-  all on these tiny classification turns (completion tokens averaged ~7).
-  Prompt tokens averaged ~151 per call, total spend 3,152 tokens.
-  Latency p50 ~800 ms, max ~2.1 s. The logprobs variant's derived
-  probabilities were degenerate (1.0 on the predicted label) — see item 8.
-- Brief 3 made **zero** API calls (labeling changes only): ALL-CAPS →
-  `correct`, answers kept inside help/account turns, the new `has_answer`
-  task and the pipeline score. `data/core.jsonl` regenerated (summary in
-  ANSWER_KEY.md), `data/smoke.jsonl` extended to 9 items.
-- Brief 4 also made **zero** API calls: the previous_question relabel (core
-  regenerated, same seed: 167 answered / 43 off_topic, has_answer 207/93),
-  `--data` rescoring, hybrid pipeline specs, flip rates, the
-  `clairic-norm` variants and runner subset support.
+- **[Seb, D1]** UK spelling ("neighbours") grades `correct`.
+- **[Seb, D2]** A one-letter typo grades `correct` - and the word exercise
+  accepts any value within one letter edit of `walking`.
+- **[Seb, D3]** All three sentences pasted on a copy exercise is
+  `wrong_sentence` (product reply: "Close! Text me only the first
+  sentence.").
+- **[Seb, D4]** Paraphrases on copy exercises ("She likes cooking for her
+  neighbors") are `wrong_structure`, not `wrong_sentence`.
+- **[Seb, D5]** Empty messages are `off_topic`, has_answer no (re-ask).
+- **[Seb, D6]** "change language" / "en espanol por favor" is
+  `account_request` (a settings request).
+- **[Seb, D7]** Replying to the bot's own hint ("yes I did") and answering
+  a different exercise than the one asked are `off_topic` with no answer.
+- **[Seb, D8]** Acceptable = `correct` + `small_error` for the headline
+  false-rejection metric.
+- A lesson sentence offered as the own answer grades `correct` ("any
+  content, the rule decides"); tagged `lesson_sentence` for review.
+- `wrong_sentence` is a copy-only label; the validator rejects it on own
+  items.
+- The strict baseline is scored on acceptance only (it cannot emit the
+  other labels); its own-sentence items are always no-output and counted
+  as not acceptable, noted in the summary.
+- Route precedence, mixed intents and answers-kept-in-help/account-turns
+  are unchanged from v1 (see `archive/v1/ANSWER_KEY.md` for the original
+  write-up).
 
-## Schema surprises and guesses (from brief 1, still true)
+## Schema surprises and guesses (from the v1 runs, still true for the APIs)
 
 1. **REST envelope.** Cloudflare wraps model output in
-   `{"result": ..., "success": ..., "errors": []}`; the client unwraps it and
-   turns `success: false` into an `APIError`. Fireworks returns the plain
-   OpenAI body — the client does no unwrapping there.
-2. **Clef wants the model selector twice** — URL and body `"model": "clef"`.
-3. **Clef latency had one 4.4 s outlier** in the smoke run (no retries
-   involved; `attempts` is now recorded per row).
-4. **Clairic reports its size, not its selector**: `clairic` →
-   `"clairic-27b"`, `clairic-flash` → `"clairic-flash"`; pinned per model in
-   the manifest's `observed_model`.
+   `{"result": ..., "success": ..., "errors": []}`; the client unwraps it
+   and turns `success: false` into an `ApiError`. Fireworks returns the
+   plain OpenAI body - the client does no unwrapping there.
+2. **Clef wants the model selector twice** - URL and body `"model": "clef"`.
+3. **Clef latency had one 4.4 s outlier** in the first smoke run (no
+   retries involved; `attempts` is recorded per row).
+4. **Clairic reports its size, not its selector**: `clairic` ->
+   `"clairic-27b"`, `clairic-flash` -> `"clairic-flash"`; pinned per model
+   in the manifest's `observed_model`.
 5. **Clairic dropped one connection** (no HTTP status) in the smoke run;
    transport errors are retried like 5xx since.
 6. **Clairic text answers are "generated" answers** with `valid`/`span`
-   metadata; `guess` only appears for typed answers. Zip fields use `text`
-   with a regex hint so leading zeros survive.
-7. **GLM reasoning on Fireworks** (confirmed in the smoke run): the
-   parameter is the OpenAI-style `reasoning_effort` ("low" is what we send).
-   With "low" on these short turns the model did **zero** reasoning:
-   `reasoning_tokens` was 0 on all 20 calls, `message` has only
-   `role`/`content` (no `reasoning_content`), and `content` is clean JSON or
-   the bare label. In the logprobs token stream the first token can be
-   `</think>` — the close of an empty think block, stripped from
-   `message.content` but visible in `choices[0].logprobs.content`. Each
-   result row records this in `extras.reasoning_in` / `extras.reasoning_chars`
-   and in `usage`.
-8. **GLM logprobs**: the `glm-logprobs` variant asks for the bare label word
-   so first-token `top_logprobs` map to labels (top_logprobs: 5 per the
-   brief). The `</think>` first token means the useful position is the
-   *second* token; the derivation scans the first few positions and uses the
-   first one with label mass. In the smoke run the derived distributions
-   were degenerate — probability 1.0 on the predicted label (temperature 0 +
-   a very confident first token), so Brier/ECE were 0.000 on 8 rows. Treat
-   those calibration numbers cautiously until a bigger, noisier sample
-   exists.
-
-## Judgment calls worth reviewing
-
-- **[Seb, brief 4]** `previous_question` turns are `off_topic` with
-  `has_answer: no` and null value/grade — an answer to the previous question
-  is not an answer to this one. Off-topic turns go to the "learner flow"
-  router (re-ask or move on). Relabelled after the first full run, when all
-  four routing models labeled these items off_topic; original rule in git
-  history. Route/has_answer prompts updated to match ("an answer to a
-  different or earlier question does not count").
-- **[Seb, brief 3]** ALL-CAPS with intact structure grades `correct`
-  (course/account-level setting in a real product; the benchmark uses
-  "correct"). Broken structure ("i live san mateo") stays `wrong_structure`.
-- **[Seb, brief 3]** Filler turns are `off_topic`; the product response is a
-  gentle re-ask, not a "wrong" verdict.
-- **[Seb, brief 3]** Answers inside help/account turns are kept: `gold_value`
-  / `gold_grade` are filled whenever route or secondary route is `answered`;
-  `has_answer` gold is derived the same way (220 yes / 80 no). Route
-  precedence still decides `gold_route`.
-- `previous_question` turns: `has_answer` gold `yes` (routing consistency),
-  but value null / grade `wrong_structure` — documented in ANSWER_KEY.md.
-- **Route precedence** implemented exactly as specified; the generator
-  asserts gold ranks above secondary on all 45 mixed items.
-- **Extraction None==None is a match**, and zips compare digit-wise
-  ("94 402" matches "94402"); spoken zips ("nine four four zero two") only
-  match if the model converts them to digits.
-- **Pipeline score**: a turn is correct only if every step the model ran for
-  it is correct (route, has_answer, extract/grade where gold is non-null);
-  extraction steps count via the normalized match. Models without route rows
-  (clairic) have no pipeline score.
+   metadata; `guess` only appears for typed answers.
+7. **GLM reasoning on Fireworks**: the parameter is the OpenAI-style
+   `reasoning_effort` ("low" is what we send). With "low" on short turns
+   the model did zero reasoning: `reasoning_tokens` was 0 on every call of
+   the first Fireworks smoke run, `message` has only `role`/`content` (no
+   `reasoning_content`), and `content` is clean JSON or the bare label. In
+   the logprobs token stream the first token can be `</think>` - the close
+   of an empty think block, stripped from `message.content` but visible in
+   `choices[0].logprobs.content`. Each result row records this in
+   `extras.reasoning_in` / `extras.reasoning_chars` and in `usage`.
+8. **GLM logprobs**: the `glm-logprobs` variant asks for the bare label
+   word so first-token `top_logprobs` map to labels (top_logprobs: 5). The
+   `</think>` first token means the useful position is the *second* token;
+   the derivation scans the first few positions and uses the first one
+   with label mass. Derived distributions were degenerate at temperature 0
+   (probability 1.0 on the predicted label) in the v1 smoke runs; treat
+   those calibration numbers cautiously.
 
 ## Open questions
 
-1. The logprobs-derived label probabilities look degenerate at temperature 0
-   (all mass on one token). Worth a small experiment with temperature > 0 or
-   `top_logprobs` > 5 before trusting Brier/ECE for `glm-logprobs`.
-2. Should the eventual benchmark also run `clef-bundled` (half the calls,
-   shared latency) or only the separate-call variants?
+1. The logprobs-derived label probabilities look degenerate at temperature
+   0 (all mass on one token). Worth a small experiment with temperature > 0
+   or `top_logprobs` > 5 before trusting Brier/ECE for `glm-logprobs`.
+2. Should the v2 benchmark also run `clef-bundled` (half the calls, shared
+   latency) or only the separate-call variants?
 3. GLM used 0 reasoning tokens at `reasoning_effort: "low"` on smoke-sized
    turns; if bigger prompts (core.jsonl) trigger real reasoning, cost and
-   latency will jump — watch `reasoning_tokens` per row.
+   latency will jump - watch `reasoning_tokens` per row.
 4. How should Clairic's per-value `confidence`/`p_null` compare with Clef's
    label distributions in the calibration analysis?
+5. For the article: which false-rejection numbers go in the headline -
+   strict vs System One on copy, or strict vs everything overall?
+
+## History
+
+- Brief 1 (v1, Python): smoke run of the Workers models; schema findings
+  above. Brief 2: the GLM baseline moved to Fireworks; the v1 300-turn
+  dataset. Brief 3: labeling changes (ALL-CAPS, answers kept in
+  help/account turns, has_answer, pipeline score). Brief 4: the
+  previous-question relabel, rescoring, hybrids, flip rates. All v1 runs
+  and the v1 dataset live in `archive/v1/`.
+- Brief 3 (dev): the Python -> TypeScript port, verified offline at parity
+  (summaries, dataset bytes, request payloads, subset draws). Python was
+  removed.
+- Brief 4 (dev, this one): dataset v2 and the strict baseline. Zero API
+  calls; the generated answer key (`data/REVIEW.md`) awaits Seb's review
+  before any benchmark run.
