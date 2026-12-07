@@ -257,7 +257,7 @@ export const GROUPS: Array<[string, number, Entry[]]> = [
     E("copy", "She likes cooking for her neighbors.", "en", "answered", { ask: "first", grade: "wrong_structure", tags: ["paraphrase"] }),
     E("copy", "She loves walking to work.", "en", "answered", { ask: "second", grade: "wrong_structure", tags: ["paraphrase"] }),
     E("copy", "She enjoys to learning new words.", "en", "answered", { ask: "third", grade: "wrong_structure", tags: ["rule_broken"] }),
-    E("copy", "She enjoy cooking for her neighbors.", "en", "answered", { ask: "first", grade: "wrong_structure", tags: ["rule_broken", "agreement_slip"] }),
+    E("copy", "She enjoy cooking for her neighbors.", "en", "answered", { ask: "first", grade: "small_error", tags: ["small_slip", "agreement_slip"] }),
     E("copy", "She enjoys walked to work.", "en", "answered", { ask: "second", grade: "wrong_structure", tags: ["rule_broken"] }),
     E("copy", "She enjoys learn new words.", "en", "answered", { ask: "third", grade: "wrong_structure", tags: ["rule_broken"] }),
     E("copy", "She enjoying cooking for her neighbors.", "en", "answered", { ask: "first", grade: "wrong_structure", tags: ["rule_broken"] }),
@@ -390,13 +390,13 @@ export const GROUPS: Array<[string, number, Entry[]]> = [
     E("own", "I enjoy to play soccer.", "en", "answered", { grade: "wrong_structure", tags: ["rule_broken"] }),
     E("own", "She enjoy to walk to school.", "en", "answered", { grade: "wrong_structure", tags: ["rule_broken"] }),
     E("own", "He enjoys cook dinner.", "en", "answered", { grade: "wrong_structure", tags: ["rule_broken"] }),
-    E("own", "They enjoys watching TV.", "en", "answered", { grade: "wrong_structure", tags: ["rule_broken", "agreement_slip"] }),
-    E("own", "My mom enjoy reading the news.", "en", "answered", { grade: "wrong_structure", tags: ["rule_broken", "agreement_slip"] }),
+    E("own", "They enjoys watching TV.", "en", "answered", { grade: "small_error", tags: ["small_slip", "agreement_slip"] }),
+    E("own", "My mom enjoy reading the news.", "en", "answered", { grade: "small_error", tags: ["small_slip", "agreement_slip"] }),
     E("own", "I enjoy to reading books.", "en", "answered", { grade: "wrong_structure", tags: ["rule_broken"] }),
-    E("own", "We enjoys hiking every weekend.", "en", "answered", { grade: "wrong_structure", tags: ["rule_broken", "agreement_slip"] }),
+    E("own", "We enjoys hiking every weekend.", "en", "answered", { grade: "small_error", tags: ["small_slip", "agreement_slip"] }),
     E("own", "My dad enjoys to cook.", "en", "answered", { grade: "wrong_structure", tags: ["rule_broken"] }),
     E("own", "I enjoy swim in the lake.", "en", "answered", { grade: "wrong_structure", tags: ["rule_broken"] }),
-    E("own", "He enjoy painting with his cousin.", "en", "answered", { grade: "wrong_structure", tags: ["rule_broken", "agreement_slip"] }),
+    E("own", "He enjoy painting with his cousin.", "en", "answered", { grade: "small_error", tags: ["small_slip", "agreement_slip"] }),
   ]],
   ["own-in-spanish", 5, [
     E("own", "Yo disfruto cocinar con mi familia.", "es", "answered", { grade: "in_spanish", tags: ["spanish"] }),
@@ -628,7 +628,7 @@ export function check(items: readonly GeneratedItem[]): void {
   );
   assertCounterEqual(
     grades,
-    { correct: 92, small_error: 20, wrong_sentence: 12, wrong_structure: 24, in_spanish: 20 },
+    { correct: 92, small_error: 25, wrong_sentence: 12, wrong_structure: 19, in_spanish: 20 },
     "grade mix off",
   );
   // has_answer gold is derived: yes iff answered is the route or secondary
@@ -749,22 +749,6 @@ export function renderReview(items: readonly GeneratedItem[]): string {
   out.push("");
   out.push("300 synthetic turns (plus a 30-item smoke subset), generated from hand-written");
   out.push("templates with seed 20261202. Labeling rules: data/ANSWER_KEY.md.");
-  out.push("");
-  // Pending decisions first, so they cannot be missed in review
-  const pending = items
-    .filter((item) => item.tags.includes("agreement_slip"))
-    .sort((a, b) => (a.id < b.id ? -1 : 1));
-  out.push("## Pending Seb: agreement slips");
-  out.push("");
-  out.push("Subject-verb agreement slips (the enjoy(s) + -ing rule itself is followed) are");
-  out.push("labeled `wrong_structure` for now. Seb will decide whether they belong to");
-  out.push("`small_error` instead. Nothing changes until he does. All affected items:");
-  out.push("");
-  out.push("| id | kind | learner message | current grade |");
-  out.push("| --- | --- | --- | --- |");
-  for (const item of pending) {
-    out.push(`| ${item.id} | ${item.question_kind} | ${item.learner_message} | ${item.gold_grade} |`);
-  }
   out.push("");
   const countsTable = (title: string, counter: Map<string, number>): void => {
     out.push(`## ${title}`);

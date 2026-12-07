@@ -35,17 +35,17 @@ text shows three sentences:
 - `small_error`: a dropped small word or a singular/plural slip with the
   rule still right: "She enjoys cooking for neighbors" (dropped "her"),
   "She enjoys cooking for her neighbor" (plural slip), "I enjoy reading
-  book". Spanglish with the rule right ("She enjoys cooking for sus
-  vecinos") is a small_error too.
+  book". **[Seb, 2026-12-07] agreement slips are small_error** ("She enjoy
+  cooking for her neighbors", "They enjoys watching TV": the enjoy(s) +
+  -ing rule is followed, only the subject-verb agreement is wrong; tagged
+  `agreement_slip` in the dataset). Spanglish with the rule right ("She
+  enjoys cooking for sus vecinos") is a small_error too.
 - `wrong_sentence` (copy only): another sentence from the list, **or all
   three pasted (D3)**.
 - `wrong_structure`: breaks the enjoy(s) + verb-ing rule ("She enjoys
   cook for her neighbors", "I enjoy to play soccer") **and paraphrases on
   a copy exercise (D4)**: "She likes cooking for her neighbors" is
-  wrong_structure, not wrong_sentence. Subject-verb agreement slips
-  ("She enjoy cooking...", "They enjoys watching TV") are wrong_structure
-  for now; that label is pending Seb's decision and the affected items are
-  listed at the top of `data/REVIEW.md`.
+  wrong_structure, not wrong_sentence.
 - `in_spanish`: the answer is in Spanish ("Ella disfruta cocinar para sus
   vecinos").
 
@@ -95,6 +95,6 @@ the word value. It does not route.
 
 300 turns: copy 150, own 75, word 75. Routes: answered 180, confused 30,
 needs_help 30, account_request 29, off_topic 31. Mixed-intent 47.
-Grades: correct 92, small_error 20, wrong_sentence 12, wrong_structure
-24, in_spanish 20. has_answer: yes 216, no 84. Word answers 48, of which
+Grades: correct 92, small_error 25, wrong_sentence 12, wrong_structure
+19, in_spanish 20. has_answer: yes 216, no 84. Word answers 48, of which
 32 acceptable. Spanish or Spanglish: 91 of 300 (es 64, mixed 27).

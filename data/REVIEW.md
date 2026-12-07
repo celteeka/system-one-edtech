@@ -3,20 +3,6 @@
 300 synthetic turns (plus a 30-item smoke subset), generated from hand-written
 templates with seed 20261202. Labeling rules: data/ANSWER_KEY.md.
 
-## Pending Seb: agreement slips
-
-Subject-verb agreement slips (the enjoy(s) + -ing rule itself is followed) are
-labeled `wrong_structure` for now. Seb will decide whether they belong to
-`small_error` instead. Nothing changes until he does. All affected items:
-
-| id | kind | learner message | current grade |
-| --- | --- | --- | --- |
-| copy-wrong-structure-07 | copy | She enjoy cooking for her neighbors. | wrong_structure |
-| own-wrong-structure-04 | own | They enjoys watching TV. | wrong_structure |
-| own-wrong-structure-05 | own | My mom enjoy reading the news. | wrong_structure |
-| own-wrong-structure-07 | own | We enjoys hiking every weekend. | wrong_structure |
-| own-wrong-structure-10 | own | He enjoy painting with his cousin. | wrong_structure |
-
 ## question_kind
 
 | value | n |
@@ -41,9 +27,9 @@ labeled `wrong_structure` for now. Seb will decide whether they belong to
 | --- | ---: |
 | correct | 92 |
 | in_spanish | 20 |
-| small_error | 20 |
+| small_error | 25 |
 | wrong_sentence | 12 |
-| wrong_structure | 24 |
+| wrong_structure | 19 |
 
 ## language
 
@@ -76,9 +62,9 @@ labeled `wrong_structure` for now. Seb will decide whether they belong to
 | paraphrase | 4 |
 | pasted | 6 |
 | previous_question | 3 |
-| rule_broken | 20 |
+| rule_broken | 15 |
 | single_char | 6 |
-| small_slip | 20 |
+| small_slip | 25 |
 | spacing | 6 |
 | spanglish | 3 |
 | spanish | 20 |
@@ -267,13 +253,13 @@ labeled `wrong_structure` for now. Seb will decide whether they belong to
 | own-wrong-structure-01 | own | Now write your own sentence. What do you enjoy doing? | I enjoy to play soccer. | answered | - | yes | wrong_structure | rule_broken |
 | own-wrong-structure-02 | own | Now write your own sentence. What do you enjoy doing? | She enjoy to walk to school. | answered | - | yes | wrong_structure | rule_broken |
 | own-wrong-structure-03 | own | Now write your own sentence. What do you enjoy doing? | He enjoys cook dinner. | answered | - | yes | wrong_structure | rule_broken |
-| own-wrong-structure-04 | own | Now write your own sentence. What do you enjoy doing? | They enjoys watching TV. | answered | - | yes | wrong_structure | rule_broken, agreement_slip |
-| own-wrong-structure-05 | own | Now write your own sentence. What do you enjoy doing? | My mom enjoy reading the news. | answered | - | yes | wrong_structure | rule_broken, agreement_slip |
+| own-wrong-structure-04 | own | Now write your own sentence. What do you enjoy doing? | They enjoys watching TV. | answered | - | yes | small_error | small_slip, agreement_slip |
+| own-wrong-structure-05 | own | Now write your own sentence. What do you enjoy doing? | My mom enjoy reading the news. | answered | - | yes | small_error | small_slip, agreement_slip |
 | own-wrong-structure-06 | own | Now write your own sentence. What do you enjoy doing? | I enjoy to reading books. | answered | - | yes | wrong_structure | rule_broken |
-| own-wrong-structure-07 | own | Now write your own sentence. What do you enjoy doing? | We enjoys hiking every weekend. | answered | - | yes | wrong_structure | rule_broken, agreement_slip |
+| own-wrong-structure-07 | own | Now write your own sentence. What do you enjoy doing? | We enjoys hiking every weekend. | answered | - | yes | small_error | small_slip, agreement_slip |
 | own-wrong-structure-08 | own | Now write your own sentence. What do you enjoy doing? | My dad enjoys to cook. | answered | - | yes | wrong_structure | rule_broken |
 | own-wrong-structure-09 | own | Now write your own sentence. What do you enjoy doing? | I enjoy swim in the lake. | answered | - | yes | wrong_structure | rule_broken |
-| own-wrong-structure-10 | own | Now write your own sentence. What do you enjoy doing? | He enjoy painting with his cousin. | answered | - | yes | wrong_structure | rule_broken, agreement_slip |
+| own-wrong-structure-10 | own | Now write your own sentence. What do you enjoy doing? | He enjoy painting with his cousin. | answered | - | yes | small_error | small_slip, agreement_slip |
 
 ## copy-wrong-structure (14 items)
 
@@ -285,7 +271,7 @@ labeled `wrong_structure` for now. Seb will decide whether they belong to
 | copy-wrong-structure-04 | copy | Text me the first sentence you see in the text. | She likes cooking for her neighbors. | answered | - | yes | wrong_structure | paraphrase |
 | copy-wrong-structure-05 | copy | Text me the second sentence you see in the text. | She loves walking to work. | answered | - | yes | wrong_structure | paraphrase |
 | copy-wrong-structure-06 | copy | Text me the third sentence you see in the text. | She enjoys to learning new words. | answered | - | yes | wrong_structure | rule_broken |
-| copy-wrong-structure-07 | copy | Text me the first sentence you see in the text. | She enjoy cooking for her neighbors. | answered | - | yes | wrong_structure | rule_broken, agreement_slip |
+| copy-wrong-structure-07 | copy | Text me the first sentence you see in the text. | She enjoy cooking for her neighbors. | answered | - | yes | small_error | small_slip, agreement_slip |
 | copy-wrong-structure-08 | copy | Text me the second sentence you see in the text. | She enjoys walked to work. | answered | - | yes | wrong_structure | rule_broken |
 | copy-wrong-structure-09 | copy | Text me the third sentence you see in the text. | She enjoys learn new words. | answered | - | yes | wrong_structure | rule_broken |
 | copy-wrong-structure-10 | copy | Text me the first sentence you see in the text. | She enjoying cooking for her neighbors. | answered | - | yes | wrong_structure | rule_broken |

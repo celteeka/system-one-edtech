@@ -160,6 +160,10 @@ route+grade share) - the lead sizes `--max-calls` accordingly.
   a different exercise than the one asked are `off_topic` with no answer.
 - **[Seb, D8]** Acceptable = `correct` + `small_error` for the headline
   false-rejection metric.
+- **[Seb, 2026-12-07]** Subject-verb agreement slips ("She enjoy cooking
+  for her neighbors", "They enjoys watching TV") are `small_error`: the
+  enjoy(s) + -ing rule is followed, only the agreement is wrong (tagged
+  `agreement_slip` in the dataset).
 - A lesson sentence offered as the own answer grades `correct` ("any
   content, the rule decides"); tagged `lesson_sentence` for review.
 - `wrong_sentence` is a copy-only label; the validator rejects it on own

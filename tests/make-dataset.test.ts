@@ -39,7 +39,7 @@ test("make_dataset hits the planned mix", () => {
   );
   assert.deepEqual(
     count((i) => i.gold_grade ?? "-"),
-    new Map([["correct", 92], ["small_error", 20], ["wrong_sentence", 12], ["wrong_structure", 24], ["in_spanish", 20], ["-", 300 - 168]]),
+    new Map([["correct", 92], ["small_error", 25], ["wrong_sentence", 12], ["wrong_structure", 19], ["in_spanish", 20], ["-", 300 - 168]]),
   );
   const yes = items.filter((i) => i.gold_route === "answered" || i.secondary_route === "answered").length;
   assert.equal(yes, 216);
@@ -130,10 +130,10 @@ test("no 'correct' own sentence stacks two -ing verbs", () => {
   }
 });
 
-test("agreement slips are held out for Seb's decision", () => {
+test("agreement slips are small_error per Seb's decision (2026-12-07)", () => {
   const items = generate(SEED);
   const slips = items.filter((item) => item.tags.includes("agreement_slip"));
-  // exactly the five the lead listed, all currently wrong_structure
+  // exactly the five originally held out, now relabeled
   assert.deepEqual(
     slips.map((item) => item.id).sort(),
     [
@@ -144,18 +144,17 @@ test("agreement slips are held out for Seb's decision", () => {
       "own-wrong-structure-10",
     ],
   );
-  assert.ok(slips.every((item) => item.gold_grade === "wrong_structure"));
-  // every slip follows the enjoy(s) + -ing rule otherwise (just the agreement)
+  // the rule is followed, only the subject-verb agreement is wrong
+  assert.ok(slips.every((item) => item.gold_grade === "small_error"));
   for (const item of slips) {
     assert.ok(/enjoy[s]?\s+\w+ing/i.test(item.learner_message), `${item.id}: not a pure agreement slip`);
   }
-  // REVIEW.md lists them at the very top, before the counts
+  // the pending section is gone from REVIEW.md
   const review = readFileSync("data/REVIEW.md", "utf-8");
-  const pendingAt = review.indexOf("## Pending Seb: agreement slips");
-  assert.ok(pendingAt > 0);
-  assert.ok(pendingAt < review.indexOf("## question_kind"));
+  assert.ok(!review.includes("Pending Seb"));
+  // the ids live in their group tables like every other item
   for (const item of slips) {
-    assert.ok(review.includes(`| ${item.id} |`), `${item.id} in the pending table`);
+    assert.ok(review.includes(`| ${item.id} |`), `${item.id} in its group table`);
   }
 });
 
@@ -172,15 +171,13 @@ test("the committed core.jsonl, smoke.jsonl and REVIEW.md are current", () => {
   assert.equal(loadItems("data/smoke.jsonl").length, SMOKE_TOTAL);
   const review = readFileSync("data/REVIEW.md", "utf-8");
   assert.ok(review.startsWith("# Dataset v2 review"));
-  // every one of the 300 items has a review row (9 columns; the pending
-  // agreement-slip table has 4 and is excluded)
+  // every one of the 300 items has a review row (9 columns)
   const itemRows = review
     .split("\n")
     .filter((line) => /^\| (copy|own|word)-/.test(line))
     .filter((line) => line.split("|").length === 11);
   assert.equal(itemRows.length, TOTAL);
-  // the pending section comes first, before the counts
-  assert.ok(review.indexOf("## Pending Seb: agreement slips") < review.indexOf("## question_kind"));
+  // the counts tables come first
   assert.ok(review.indexOf("## question_kind") < review.indexOf("## copy-correct"));
 });
 
