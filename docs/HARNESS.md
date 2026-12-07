@@ -244,6 +244,8 @@ route+grade share) - the lead sizes `--max-calls` accordingly.
   and settings turns, "change language" is an account_request). Route
   definitions v2 (2026-12-07): definitions rewritten in
   `src/definitions.ts` (now the single source every prompt builds from),
-  labels unchanged; both runs are kept. The run was rescored offline:
+  labels unchanged; both runs are kept. core-v2-20261207 used the old
+  wording; core-v2b-20261207 is the run with the v2 definitions and the
+  one the article cites. The run was rescored offline:
   `summary.rescored.json` changed only the extraction value match (the
   same key-derived normalization on predictions), nothing else.

@@ -64,7 +64,9 @@ is reported separately.
 
 Route definitions v2 (2026-12-07): the first v2 run used v1 wording that
 contradicted D3/D4/D6; definitions rewritten to match the key, labels
-unchanged. Both runs are kept. The wording every model now reads lives in
+unchanged. Both runs are kept. core-v2-20261207 used the old wording;
+core-v2b-20261207 is the run with the v2 definitions and the one the
+article cites. The wording every model now reads lives in
 `src/definitions.ts` (the single source of truth); the first v2 run's
 rescored summary (`results/core-v2-20261207/summary.rescored.json`)
 changed only the extraction value match, because the run itself used the
