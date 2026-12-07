@@ -16,6 +16,7 @@ export const HAS_ANSWER_LABELS: readonly string[] = ["yes", "no"];
 export const GRADE_LABELS: readonly string[] = [
   "correct",
   "small_error",
+  "wrong_sentence",
   "wrong_structure",
   "in_spanish",
 ];

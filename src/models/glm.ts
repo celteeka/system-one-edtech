@@ -3,7 +3,7 @@
  * The baseline runs on Fireworks (OpenAI-compatible chat completions) because
  * GLM is not available on the Cloudflare Workers Free plan; the transport
  * stays pluggable, so the same adapter can point back at Workers AI
- * (@cf/zai-org/glm-5.3) — both speak the OpenAI chat-completions shape.
+ * (@cf/zai-org/glm-5.3) - both speak the OpenAI chat-completions shape.
  *
  * The base variant ("glm") uses response_format json_object; parse failures
  * are recorded as failures, never silently retried. The logprobs variant
@@ -43,16 +43,18 @@ Labels:
 - off_topic: the message is unrelated to the bot's question, or answers a different (e.g. an earlier) question
 `;
 
-export const GRADE_INSTRUCTIONS = `Grade the learner's answer to the bot's lesson question.
+export const GRADE_INSTRUCTIONS = `Grade the learner's answer to the bot's lesson exercise.
 
 Bot question: {bot_question}
-Expected answer pattern: "{expected_pattern}"
+Expected answer: "{expected_pattern}"
+Lesson rule: the verb after enjoy/enjoys takes -ing.
 Learner message: {learner_message}
 
 Labels:
-- correct: answers in English and follows the expected pattern
-- small_error: follows the pattern with a small grammar or spelling mistake
-- wrong_structure: in English but does not follow the pattern, or does not answer the question
+- correct: copies the expected sentence (copy exercises), or follows enjoy(s) + verb-ing with the learner's own content; case, spacing, final punctuation, UK spelling and a one-letter typo do not matter
+- small_error: follows the rule with one small slip: a dropped small word or a singular/plural slip
+- wrong_sentence: a different sentence from the lesson text, or more than one sentence pasted (copy exercises)
+- wrong_structure: breaks the enjoy(s) + verb-ing rule, or paraphrases instead of copying (copy exercises)
 - in_spanish: answers the question but in Spanish
 `;
 
@@ -72,13 +74,14 @@ Labels:
 - no: the message does not contain an answer
 `;
 
-export const EXTRACT_INSTRUCTIONS = `The bot asked the learner a survey question in an English course.
+export const EXTRACT_INSTRUCTIONS = `The bot asked the learner an exercise question in an English course.
 
-Survey question: "{bot_question}"
+Exercise question: "{bot_question}"
 Learner reply: "{learner_message}"
 
-Extract the learner's answer to the survey question (for example a name or a
-zip code) as a short string, or null if the reply does not give it.
+Extract the learner's answer to the exercise question (for the word exercise:
+the single word they texted) as a short string, or null if the reply does not
+give it.
 `;
 
 /** str.format-style template: replace {key} for each known slot. */

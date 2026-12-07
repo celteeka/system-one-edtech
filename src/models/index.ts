@@ -3,12 +3,14 @@
  * Workers AI serves the System One models (clef/clairic); the GLM baseline
  * runs on Fireworks by default but can be pointed back at Workers AI
  * (--glm-provider workers). Clients are created by the runner and passed in.
+ * The strict-match baseline needs no client: it is pure code, $0, no network.
  */
 
 import type { FireworksClient, WorkersAIClient } from "../client.ts";
 import { ClefAdapter } from "./clef.ts";
 import { ClairicAdapter } from "./clairic.ts";
 import { FIREWORKS_MODEL_ID, GLMAdapter, WORKERS_MODEL_ID } from "./glm.ts";
+import { StrictAdapter } from "./strict.ts";
 import type { Adapter, ClientLike } from "./base.ts";
 
 export const WORKERS_MODELS: ReadonlySet<string> = new Set([
@@ -18,10 +20,9 @@ export const WORKERS_MODELS: ReadonlySet<string> = new Set([
   "clef-flash-bundled",
   "clairic",
   "clairic-flash",
-  "clairic-norm",
-  "clairic-flash-norm",
 ]);
 export const GLM_MODELS: ReadonlySet<string> = new Set(["glm", "glm-logprobs"]);
+export const STRICT_MODELS: ReadonlySet<string> = new Set(["strict"]);
 export const GLM_PROVIDERS: readonly string[] = ["fireworks", "workers"];
 
 export function buildRegistry(
@@ -38,8 +39,6 @@ export function buildRegistry(
       new ClefAdapter("clef-flash-bundled", workersClient, { bundled: true }),
       new ClairicAdapter("clairic", workersClient),
       new ClairicAdapter("clairic-flash", workersClient),
-      new ClairicAdapter("clairic-norm", workersClient, { normalize_zip: true }),
-      new ClairicAdapter("clairic-flash-norm", workersClient, { normalize_zip: true }),
     );
   }
   let glmClient: ClientLike | null;
@@ -64,5 +63,6 @@ export function buildRegistry(
       }),
     );
   }
+  adapters.push(new StrictAdapter());
   return new Map(adapters.map((adapter) => [adapter.name, adapter]));
 }

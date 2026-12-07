@@ -8,7 +8,7 @@
  *
  * With --data, gold labels are re-derived from the current dataset (route,
  * has_answer, value, grade) and extract/grade rows whose gold became null are
- * dropped — rescoring an old run without new API calls. Without --data, the
+ * dropped - rescoring an old run without new API calls. Without --data, the
  * recorded gold is used as-is.
  *
  * --hybrid (repeatable) scores a virtual pipeline built from the named models'
@@ -20,7 +20,7 @@
 
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
-import { parseArgs, printUsage, type ArgDef } from "./cli.ts";
+import { parseArgs, printUsage, isMain, type ArgDef } from "./cli.ts";
 import { pyRepr, stripChars } from "./pyjson.ts";
 import { loadItems, type Item } from "./dataset.ts";
 import { EXTRACT, LABELS } from "./tasks.ts";
@@ -68,8 +68,9 @@ function digits(value: unknown): string {
 /** Normalized extraction match.
  *
  * None vs None is a match (the model correctly found no value). Digit-only
- * golds (zip codes) also match when the digits agree, so "94 402" matches
- * "94402"; the gold keeps leading zeros as a string.
+ * golds also match when the digits agree, ignoring spacing between digit
+ * groups. (Carried over from the v1 harness, where it served numeric
+ * answers; harmless for the word exercise.)
  */
 export function valuesMatch(prediction: unknown, gold: unknown): boolean {
   const pred = (prediction ?? null) as Pred;
@@ -79,6 +80,40 @@ export function valuesMatch(prediction: unknown, gold: unknown): boolean {
   if (normalizeText(pred) === normalizeText(g)) return true;
   const goldDigits = digits(g);
   return goldDigits.length > 0 && goldDigits === digits(pred);
+}
+
+/** Levenshtein distance (insert/delete/substitute). */
+export function levenshtein(a: string, b: string): number {
+  if (a === b) return 0;
+  if (a.length === 0) return b.length;
+  if (b.length === 0) return a.length;
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const curr = [i, ...new Array<number>(b.length).fill(0)];
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      curr[j] = Math.min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost);
+    }
+    prev = curr;
+  }
+  return prev[b.length];
+}
+
+/** The acceptable grade labels (Seb's decision D8: the learner got the rule). */
+export const ACCEPTABLE_GRADES: ReadonlySet<string> = new Set(["correct", "small_error"]);
+
+/** Word-exercise acceptance (Seb's decision D2): the normalized value equals
+ * an accepted answer or sits within one letter edit of it. */
+export function wordAcceptable(value: unknown, accepted: string): boolean {
+  const norm = normalizeText(value ?? "");
+  if (!norm) return false;
+  return accepted
+    .split("|")
+    .filter((entry) => entry.length > 0)
+    .some((entry) => {
+      const target = normalizeText(entry);
+      return norm === target || levenshtein(norm, target) <= 1;
+    });
 }
 
 export function accuracy(golds: readonly Gold[], preds: readonly Pred[]): number {
@@ -327,16 +362,17 @@ export function rescoreRows(rows: readonly Row[], items: Map<string, Item>): [Ro
       grade: item.gold_grade,
     };
     const newGold = row.task in newGoldMap ? newGoldMap[row.task] : row.gold;
+    const newAccepted = item.accepted;
     if ((row.task === EXTRACT || row.task === "grade") && newGold === null) {
       stats.dropped += 1;
       continue;
     }
-    if (newGold !== row.gold) {
-      stats.relabelled += 1;
-      out.push({ ...row, gold: newGold });
-    } else {
-      out.push(row);
-    }
+    const goldChanged = newGold !== row.gold;
+    const acceptedChanged = newAccepted !== (row.accepted ?? null);
+    if (goldChanged) stats.relabelled += 1;
+    out.push(
+      goldChanged || acceptedChanged ? { ...row, gold: newGold, accepted: newAccepted } : row,
+    );
   }
   stats.rows_out = out.length;
   return [out, stats];
@@ -494,6 +530,117 @@ export function pipelineMetrics(rows: readonly Row[]): Record<string, unknown> |
   };
 }
 
+// --- acceptance (false rejections / false acceptances) ----------------------
+
+interface AcceptanceCounts {
+  n_answers: number;
+  acceptable_gold: number;
+  false_rejections: number;
+  not_acceptable_gold: number;
+  false_acceptances: number;
+}
+
+function emptyCounts(): AcceptanceCounts {
+  return {
+    n_answers: 0,
+    acceptable_gold: 0,
+    false_rejections: 0,
+    not_acceptable_gold: 0,
+    false_acceptances: 0,
+  };
+}
+
+function finalizeCounts(c: AcceptanceCounts): Record<string, unknown> {
+  return {
+    n_answers: c.n_answers,
+    acceptable_gold: c.acceptable_gold,
+    false_rejections: c.false_rejections,
+    false_rejection_rate: c.acceptable_gold > 0 ? c.false_rejections / c.acceptable_gold : null,
+    not_acceptable_gold: c.not_acceptable_gold,
+    false_acceptances: c.false_acceptances,
+    false_acceptance_rate:
+      c.not_acceptable_gold > 0 ? c.false_acceptances / c.not_acceptable_gold : null,
+  };
+}
+
+function addCounts(target: AcceptanceCounts, source: AcceptanceCounts): void {
+  target.n_answers += source.n_answers;
+  target.acceptable_gold += source.acceptable_gold;
+  target.false_rejections += source.false_rejections;
+  target.not_acceptable_gold += source.not_acceptable_gold;
+  target.false_acceptances += source.false_acceptances;
+}
+
+/** Per-approach acceptance over answer rows: acceptable gold (D8) marked
+ * not acceptable is a false rejection; not-acceptable gold marked
+ * acceptable is a false acceptance. Grade rows use the acceptable labels;
+ * word rows use the accepted list with the one-letter-edit rule (D2).
+ * Reported overall and per question kind. */
+export function acceptanceMetrics(rows: readonly Row[]): Record<string, Record<string, unknown>> {
+  const byModel = new Map<string, Row[]>();
+  for (const row of rows) {
+    if (row.task !== "grade" && row.task !== EXTRACT) continue;
+    let modelRows = byModel.get(row.model);
+    if (!modelRows) {
+      modelRows = [];
+      byModel.set(row.model, modelRows);
+    }
+    modelRows.push(row);
+  }
+  const out: Record<string, Record<string, unknown>> = {};
+  for (const model of [...byModel.keys()].sort()) {
+    const byKind = new Map<string, AcceptanceCounts>();
+    let sawNoOutputOwn = false;
+    for (const row of byModel.get(model)!) {
+      const kind = String(row.question_kind ?? "");
+      const gold = (row.gold ?? null) as Gold;
+      const pred = (row.prediction ?? null) as Pred;
+      let goldOk: boolean;
+      let predOk: boolean;
+      if (row.task === "grade") {
+        if (gold === null) continue; // no answer inside: not an answer row
+        goldOk = ACCEPTABLE_GRADES.has(gold);
+        predOk = pred !== null && ACCEPTABLE_GRADES.has(pred);
+        if (kind === "own" && pred === null && String(row.error ?? "").startsWith("no_output")) {
+          sawNoOutputOwn = true;
+        }
+      } else {
+        // extraction: only rows with an acceptance rule (the word exercise)
+        const accepted = typeof row.accepted === "string" && row.accepted ? row.accepted : null;
+        if (accepted === null) continue;
+        if (gold === null) continue; // no answer inside
+        goldOk = wordAcceptable(gold, accepted);
+        predOk = pred !== null && wordAcceptable(pred, accepted);
+      }
+      let counts = byKind.get(kind);
+      if (!counts) {
+        counts = emptyCounts();
+        byKind.set(kind, counts);
+      }
+      counts.n_answers += 1;
+      if (goldOk) {
+        counts.acceptable_gold += 1;
+        if (!predOk) counts.false_rejections += 1;
+      } else {
+        counts.not_acceptable_gold += 1;
+        if (predOk) counts.false_acceptances += 1;
+      }
+    }
+    if (byKind.size === 0) continue;
+    const overall = emptyCounts();
+    for (const counts of byKind.values()) addCounts(overall, counts);
+    const entry: Record<string, unknown> = { overall: finalizeCounts(overall) };
+    const kinds: Record<string, unknown> = {};
+    for (const kind of [...byKind.keys()].sort()) kinds[kind] = finalizeCounts(byKind.get(kind)!);
+    entry.by_kind = kinds;
+    if (sawNoOutputOwn) {
+      entry.notes = ["no output on own sentences: counted as not acceptable"];
+    }
+    out[model] = entry;
+  }
+  return out;
+}
+
 // --- summary computation --------------------------------------------------
 
 export interface SummaryInput {
@@ -552,6 +699,7 @@ export function computeSummary(input: SummaryInput): ComputedSummary {
     metrics: {} as Record<string, unknown>,
     pipeline: {} as Record<string, unknown>,
     hybrid: {} as Record<string, unknown>,
+    acceptance: {} as Record<string, unknown>,
     flip_rates: [] as Array<Record<string, unknown>>,
   };
 
@@ -631,6 +779,9 @@ export function computeSummary(input: SummaryInput): ComputedSummary {
   // bundled vs separate on the same items
   const flips = flipRates(rows);
   summary.flip_rates = flips;
+
+  // acceptance per approach: false rejections and false acceptances
+  summary.acceptance = acceptanceMetrics(rows);
 
   return { summary, classRows, extractRows, pipelineRows };
 }
@@ -757,6 +908,21 @@ export async function main(argv: string[]): Promise<number> {
     ["model", "n_turns", "accuracy", "mixed_n", "mixed_acc"],
     pipelineRows,
   );
+  const acceptance = summary.acceptance as Record<string, any>;
+  if (Object.keys(acceptance).length > 0) {
+    printTable(
+      "Acceptance (acceptable = correct + small_error; word within one letter edit)",
+      ["model", "n", "false_rej", "rej_rate", "false_acc", "acc_rate"],
+      Object.entries(acceptance).map(([model, entry]) => [
+        model,
+        entry.overall.n_answers,
+        entry.overall.false_rejections,
+        entry.overall.false_rejection_rate,
+        entry.overall.false_acceptances,
+        entry.overall.false_acceptance_rate,
+      ]),
+    );
+  }
   const flips = summary.flip_rates as Array<Record<string, unknown>>;
   if (flips.length > 0) {
     printTable(
@@ -783,4 +949,8 @@ function normalizePath(p: string): string {
   let out = p.replace(/\/+$/, "");
   while (out.startsWith("./")) out = out.slice(2);
   return out;
+}
+
+if (isMain(import.meta.url)) {
+  process.exitCode = await main(process.argv.slice(2));
 }

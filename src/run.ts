@@ -17,11 +17,11 @@ import { ApiError, BudgetExceeded, CallBudget, FireworksClient, WorkersAIClient 
 import { loadEnv, requireEnv } from "./config.ts";
 import { loadItems, tasksForItem, type Item } from "./dataset.ts";
 import { makeTaskResult, type TaskResult } from "./models/base.ts";
-import { buildRegistry, GLM_MODELS, WORKERS_MODELS } from "./models/index.ts";
+import { buildRegistry, GLM_MODELS, STRICT_MODELS, WORKERS_MODELS } from "./models/index.ts";
 import { pyDumps } from "./pyjson.ts";
 import { PyRandom } from "./pyrandom.ts";
 
-export const DEFAULT_MODELS = "clef,clef-flash,clairic,clairic-flash,glm";
+export const DEFAULT_MODELS = "clef,clef-flash,clairic,clairic-flash,glm,strict";
 // has_answer gold is derived (see Item.has_answer_gold), not stored in the JSONL
 const GOLD_FIELD: Record<string, (item: Item) => unknown> = {
   route: (item) => item.gold_route,
@@ -135,7 +135,7 @@ export async function main(argv: string[]): Promise<number> {
     .split(",")
     .map((name) => name.trim())
     .filter((name) => name.length > 0);
-  const known = new Set<string>([...WORKERS_MODELS, ...GLM_MODELS]);
+  const known = new Set<string>([...WORKERS_MODELS, ...GLM_MODELS, ...STRICT_MODELS]);
   const unknown = modelNames.filter((name) => !known.has(name));
   if (unknown.length > 0) {
     console.error(`Unknown models: ${unknown}; available: ${[...known].sort()}`);
@@ -272,6 +272,7 @@ export async function main(argv: string[]): Promise<number> {
           tags: [...item.tags],
           secondary_route: item.secondary_route,
           gold: GOLD_FIELD[task](item),
+          accepted: item.accepted,
           prediction: result.prediction,
           probabilities: result.probabilities,
           latency_ms: result.latency_ms,
