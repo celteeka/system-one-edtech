@@ -10,6 +10,13 @@ import type { CallResult } from "../client.ts";
 import type { Item } from "../dataset.ts";
 import { Adapter, makeTaskResult, type ClientLike, type TaskResult } from "./base.ts";
 import { GRADE, HAS_ANSWER, HAS_ANSWER_LABELS, ROUTE } from "../tasks.ts";
+import {
+  HAS_ANSWER_FALSE,
+  HAS_ANSWER_FRAMING,
+  HAS_ANSWER_TRUE,
+  ROUTE_PRECEDENCE_RULE,
+  routeCriteria,
+} from "../definitions.ts";
 
 export const MODEL_IDS: Record<string, string> = {
   clef: "@cf/cloudflare/clef",
@@ -17,18 +24,14 @@ export const MODEL_IDS: Record<string, string> = {
 };
 const SELECTORS: Record<string, string> = { clef: "clef", "clef-flash": "clef-flash" };
 
+// Route definitions v2 (2026-12-07): the criteria text is the shared
+// source of truth in src/definitions.ts, so the models read exactly the
+// words the answer key uses.
 export const ROUTE_QUESTION = {
   type: "choice",
-  instructions: "Classify the learner's message in this English-course chat turn.",
-  criteria: {
-    answered: "The learner answers the bot's question, in English or in Spanish.",
-    confused: "The learner is confused: asks what a word means or says they do not understand.",
-    needs_help: "The learner asks for help or reports that something does not work.",
-    account_request:
-      "The learner asks about progress, certificates, their account or the platform.",
-    off_topic:
-      "The message is unrelated to the bot's question, or answers a different (e.g. an earlier) question instead of this one.",
-  },
+  instructions:
+    "Classify the learner's message in this English-course chat turn. " + ROUTE_PRECEDENCE_RULE,
+  criteria: routeCriteria(),
 } as const;
 
 // A noul is Clef's yes/no question type: it returns the probability that the
@@ -36,14 +39,10 @@ export const ROUTE_QUESTION = {
 export const HAS_ANSWER_QUESTION = {
   type: "noul",
   instructions:
-    "Does the learner's message contain an answer to the bot's question? " +
-    "An answer to a different or earlier question does not count. " +
-    "Confusion, help requests, account or platform requests, and " +
-    "unrelated messages do not count.",
+    "Does the learner's message contain an attempt at the current exercise? " + HAS_ANSWER_FRAMING,
   criteria: {
-    true: "The message answers the bot's current question, in English or in Spanish.",
-    false:
-      "The message does not answer this question: it is confusion, a help request, an account request, off-topic, or an answer to a different question.",
+    true: HAS_ANSWER_TRUE,
+    false: HAS_ANSWER_FALSE,
   },
 } as const;
 

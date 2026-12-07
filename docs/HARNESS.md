@@ -108,6 +108,7 @@ examples: `data/ANSWER_KEY.md`; all 300 items: `data/REVIEW.md`.
 | File | What it does |
 | --- | --- |
 | `src/tasks.ts` | Task names (route, has_answer, extract, grade), label sets (grade gains `wrong_sentence` in v2), route precedence (`needs_help` > `account_request` > `answered` > `confused` > `off_topic`). |
+| `src/definitions.ts` | **The single source of truth for the route definitions, has_answer and the precedence rule** (route definitions v2, 2026-12-07). The Clef route criteria, the Clef has_answer noul and the GLM label lists all build their text from it, so every model reads the same words the answer key uses. Route definitions v2: the first v2 run used v1 wording that contradicted D3/D4/D6; definitions rewritten to match the key, labels unchanged. Both runs are kept. |
 | `src/config.ts` | Loads `.env` into the environment without exposing values. |
 | `src/client.ts` | HTTP clients with shared retry/budget/latency plumbing: `WorkersAIClient` (Cloudflare REST, per-model URL, `result`/`success` envelope) and `FireworksClient` (OpenAI-compatible chat completions, fixed URL). Retries 429/5xx **and transport errors** with backoff; records the successful attempt's latency plus total-with-retries; `CallBudget` counts attempts across providers. Transport is injectable, so tests mock responses with no network. |
 | `src/dataset.ts` | JSONL loader + validation for the v2 kinds (copy/own/word): accepted-answer rules, answers-kept grade rules, empty-message items allowed. `Item.has_answer_gold` derives the has_answer gold; `accepted` carries the pipe-separated answers a strict-match LMS would configure. |
@@ -117,7 +118,7 @@ examples: `data/ANSWER_KEY.md`; all 300 items: `data/REVIEW.md`.
 | `src/models/glm.ts` | GLM-5.3 baseline on a pluggable transport (Fireworks by default, Workers AI via `--glm-provider workers`). Tasks: route, has_answer, extract, grade. `response_format: json_object`, `temperature: 0`, `reasoning_effort: "low"`; records `finish_reason`, where reasoning appeared and reasoning tokens per call. Parse failures are recorded, never silently retried. `glm-logprobs` asks for the bare label and derives label probabilities from `top_logprobs` (5). |
 | `src/models/strict.ts` | The strict-match baseline ($0, no network, no routing): trim, lowercase, drop one final period, exact match against the item's pipe-separated accepted answers. Copy: `correct` on a match, else not acceptable. Own: no output (counted as not acceptable, noted in the summary). Word: the whole trimmed lowercase message as the value. |
 | `src/run.ts` | CLI: model selection (strict included), provider-aware credentials, shared budget, append/resume, subset runs (`--ids-file`, `--sample N --seed S` stratified by gold route), manifest with settings and subset info; rows record `accepted`. |
-| `src/metrics.ts` | Accuracy, macro-F1, multiclass Brier, ECE (10 bins), p50/p95 latency (successful attempt), parse-failure rate; mixed-item accuracy; per-label recall; extraction exact + normalized match; pipeline score; rescore (`--data`); hybrid pipelines; flip rate; and the v2 **acceptance** block: per approach, overall and per kind, false rejections (acceptable gold marked not acceptable) and false acceptances (not-acceptable gold marked acceptable), with the one-letter-edit rule for the word exercise. |
+| `src/metrics.ts` | Accuracy, macro-F1, multiclass Brier, ECE (10 bins), p50/p95 latency (successful attempt), parse-failure rate; mixed-item accuracy; per-label recall; extraction exact + normalized match (exact_match is the answer key's value match: both sides lowercased with surrounding punctuation stripped, so "walking!" matches `walking`); pipeline score; rescore (`--data`); hybrid pipelines; flip rate; and the v2 **acceptance** block: per approach, overall and per kind, false rejections (acceptable gold marked not acceptable) and false acceptances (not-acceptable gold marked acceptable), with the one-letter-edit rule for the word exercise. |
 | `scripts/make_dataset.ts` | Seeded, deterministic generator for `data/core.jsonl` (300 hand-templated v2 items, no LLM), the smoke subset and `data/REVIEW.md`. Self-validating: asserts the route/kind/language/mixed/grade/has_answer/word mix and runs the shared validator on the output. |
 | `data/core.jsonl` | The 300-item dataset (see `data/ANSWER_KEY.md`). |
 | `data/smoke.jsonl` | The 30-item smoke subset (every 10th item of the shuffled 300). |
@@ -237,3 +238,12 @@ route+grade share) - the lead sizes `--max-calls` accordingly.
 - Brief 4 (dev, this one): dataset v2 and the strict baseline. Zero API
   calls; the generated answer key (`data/REVIEW.md`) awaits Seb's review
   before any benchmark run.
+- The first v2 benchmark run (`results/core-v2-20261207`, 7 models, 3264
+  calls) exposed the v1 route wording contradicting the key (D3/D4/D6:
+  wrong attempts still count as attempts, attempts are kept inside account
+  and settings turns, "change language" is an account_request). Route
+  definitions v2 (2026-12-07): definitions rewritten in
+  `src/definitions.ts` (now the single source every prompt builds from),
+  labels unchanged; both runs are kept. The run was rescored offline:
+  `summary.rescored.json` changed only the extraction value match (the
+  same key-derived normalization on predictions), nothing else.
