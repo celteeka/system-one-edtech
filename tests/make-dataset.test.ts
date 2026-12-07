@@ -105,6 +105,60 @@ test("make_dataset covers the spec patterns with the agreed labels", () => {
   }
 });
 
+test("every (bot question, learner message) pair is unique", () => {
+  const items = generate(SEED);
+  const pairs = new Set(items.map((item) => `${item.bot_question}\u0000${item.learner_message}`));
+  assert.equal(pairs.size, TOTAL);
+  const smoke = generateSmoke(SEED);
+  const smokePairs = new Set(smoke.map((item) => `${item.bot_question}\u0000${item.learner_message}`));
+  assert.equal(smokePairs.size, SMOKE_TOTAL);
+});
+
+test("no 'correct' own sentence stacks two -ing verbs", () => {
+  // regression guard for the "I enjoy playng biking." bug: the typo template
+  // takes a noun slot, and no other own template can produce a double gerund
+  const items = generate(SEED);
+  const ownCorrect = items.filter(
+    (item) => item.question_kind === "own" && item.gold_grade === "correct",
+  );
+  assert.equal(ownCorrect.length, 26); // 20 own-correct + 6 mixed turns keeping the answer
+  for (const item of ownCorrect) {
+    assert.ok(
+      !/\b\w+ing\s+\w+ing\b/i.test(item.learner_message),
+      `${item.id}: two -ing verbs in a row: '${item.learner_message}'`,
+    );
+  }
+});
+
+test("agreement slips are held out for Seb's decision", () => {
+  const items = generate(SEED);
+  const slips = items.filter((item) => item.tags.includes("agreement_slip"));
+  // exactly the five the lead listed, all currently wrong_structure
+  assert.deepEqual(
+    slips.map((item) => item.id).sort(),
+    [
+      "copy-wrong-structure-07",
+      "own-wrong-structure-04",
+      "own-wrong-structure-05",
+      "own-wrong-structure-07",
+      "own-wrong-structure-10",
+    ],
+  );
+  assert.ok(slips.every((item) => item.gold_grade === "wrong_structure"));
+  // every slip follows the enjoy(s) + -ing rule otherwise (just the agreement)
+  for (const item of slips) {
+    assert.ok(/enjoy[s]?\s+\w+ing/i.test(item.learner_message), `${item.id}: not a pure agreement slip`);
+  }
+  // REVIEW.md lists them at the very top, before the counts
+  const review = readFileSync("data/REVIEW.md", "utf-8");
+  const pendingAt = review.indexOf("## Pending Seb: agreement slips");
+  assert.ok(pendingAt > 0);
+  assert.ok(pendingAt < review.indexOf("## question_kind"));
+  for (const item of slips) {
+    assert.ok(review.includes(`| ${item.id} |`), `${item.id} in the pending table`);
+  }
+});
+
 test("the committed core.jsonl, smoke.jsonl and REVIEW.md are current", () => {
   const items = generate(SEED);
   assert.equal(renderDataset(items), readFileSync("data/core.jsonl", "utf-8"));
@@ -118,10 +172,15 @@ test("the committed core.jsonl, smoke.jsonl and REVIEW.md are current", () => {
   assert.equal(loadItems("data/smoke.jsonl").length, SMOKE_TOTAL);
   const review = readFileSync("data/REVIEW.md", "utf-8");
   assert.ok(review.startsWith("# Dataset v2 review"));
-  // every one of the 300 items has a review row
-  const itemRows = review.split("\n").filter((line) => /^\| (copy|own|word)-/.test(line));
+  // every one of the 300 items has a review row (9 columns; the pending
+  // agreement-slip table has 4 and is excluded)
+  const itemRows = review
+    .split("\n")
+    .filter((line) => /^\| (copy|own|word)-/.test(line))
+    .filter((line) => line.split("|").length === 11);
   assert.equal(itemRows.length, TOTAL);
-  // the counts tables come first
+  // the pending section comes first, before the counts
+  assert.ok(review.indexOf("## Pending Seb: agreement slips") < review.indexOf("## question_kind"));
   assert.ok(review.indexOf("## question_kind") < review.indexOf("## copy-correct"));
 });
 
@@ -144,7 +203,10 @@ test("no v1 survey or lesson content survives anywhere active", () => {
   ];
   const scanFiles: string[] = [
     "data/core.jsonl", "data/smoke.jsonl", "data/ANSWER_KEY.md", "data/REVIEW.md",
-    "README.md", "docs/HARNESS.md",
+    "README.md",
+    ...readdirSync("docs", { recursive: true })
+      .filter((f) => String(f).endsWith(".md") || String(f).endsWith(".json"))
+      .map((f) => `docs/${f}`),
     ...readdirSync("src", { recursive: true }).filter((f) => String(f).endsWith(".ts")).map((f) => `src/${f}`),
     ...readdirSync("scripts").filter((f) => String(f).endsWith(".ts")).map((f) => `scripts/${f}`),
     ...readdirSync("tests").filter((f) => String(f).endsWith(".ts") && String(f) !== "make-dataset.test.ts").map((f) => `tests/${f}`),

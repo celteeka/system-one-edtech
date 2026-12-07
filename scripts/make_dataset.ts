@@ -58,7 +58,14 @@ const ACTIVITIES = [
   "dancing", "hiking", "biking", "fishing", "writing", "gardening",
 ];
 
-const SLOT_VALUES: Record<string, readonly string[]> = { activity: ACTIVITIES };
+// Nouns that follow "playing" (or a typo of it); gerunds would read as a
+// second -ing verb ("playng biking"), which is ungrammatical.
+const NOUNS = [
+  "soccer", "chess", "tennis", "guitar", "video games", "basketball",
+  "the piano", "cards", "football", "the drums",
+];
+
+const SLOT_VALUES: Record<string, readonly string[]> = { activity: ACTIVITIES, noun: NOUNS };
 
 // --- item plumbing ----------------------------------------------------------
 
@@ -166,30 +173,68 @@ function entryFields(entry: Entry, rng: PyRandom): Omit<GeneratedItem, "id"> {
 
 export const GROUPS: Array<[string, number, Entry[]]> = [
   // --- copy: 150 ---
+  // Every entry is a distinct (bot question, message) pair: the groups below
+  // have exactly one entry per item, so no template repeats.
   ["copy-correct", 44, [
+    // first sentence, 15 variants
     E("copy", SENTENCES[0], "en", "answered", { ask: "first", grade: "correct", tags: ["clean"] }),
-    E("copy", SENTENCES[1], "en", "answered", { ask: "second", grade: "correct", tags: ["clean"] }),
-    E("copy", SENTENCES[2], "en", "answered", { ask: "third", grade: "correct", tags: ["clean"] }),
     E("copy", "She enjoys cooking for her neighbors", "en", "answered", { ask: "first", grade: "correct", tags: ["no_period"] }),
-    E("copy", "SHE ENJOYS WALKING TO WORK.", "en", "answered", { ask: "second", grade: "correct", tags: ["caps"] }),
-    E("copy", "she enjoys learning new words.", "en", "answered", { ask: "third", grade: "correct", tags: ["lowercase"], case: "lower" }),
-    E("copy", "She  enjoys  cooking  for  her  neighbors.", "en", "answered", { ask: "first", grade: "correct", tags: ["spacing"] }),
-    E("copy", "She enjoys walking to  work.", "en", "answered", { ask: "second", grade: "correct", tags: ["spacing"] }),
-    E("copy", "She enjoys cooking for her neighbours.", "en", "answered", { ask: "first", grade: "correct", tags: ["uk_spelling"] }),
-    E("copy", "She enjoys walkng to work.", "en", "answered", { ask: "second", grade: "correct", tags: ["typo"] }),
-    E("copy", "She enjoys learning new wordz.", "en", "answered", { ask: "third", grade: "correct", tags: ["typo"] }),
     E("copy", "She enjoys cooking for her neighbors!", "en", "answered", { ask: "first", grade: "correct", tags: ["clean"] }),
-    E("copy", "She Enjoys Walking To Work.", "en", "answered", { ask: "second", grade: "correct", tags: ["caps"] }),
-    E("copy", "she ENJOYS learning NEW words.", "en", "answered", { ask: "third", grade: "correct", tags: ["caps"] }),
+    E("copy", "SHE ENJOYS COOKING FOR HER NEIGHBORS.", "en", "answered", { ask: "first", grade: "correct", tags: ["caps"] }),
+    E("copy", "she enjoys cooking for her neighbors.", "en", "answered", { ask: "first", grade: "correct", tags: ["lowercase"], case: "lower" }),
+    E("copy", "She  enjoys  cooking  for  her  neighbors.", "en", "answered", { ask: "first", grade: "correct", tags: ["spacing"] }),
+    E("copy", "She enjoys cooking for her neighbours.", "en", "answered", { ask: "first", grade: "correct", tags: ["uk_spelling"] }),
     E("copy", "She enjoys cooking for her neigbors.", "en", "answered", { ask: "first", grade: "correct", tags: ["typo"] }),
+    E("copy", "She enjoys cooking for her neighborz.", "en", "answered", { ask: "first", grade: "correct", tags: ["typo"] }),
+    E("copy", "She Enjoys Cooking For Her Neighbors.", "en", "answered", { ask: "first", grade: "correct", tags: ["caps"] }),
+    E("copy", "She enjoys cooking  for her neighbors.", "en", "answered", { ask: "first", grade: "correct", tags: ["spacing"] }),
+    E("copy", "She enjoys cookng for her neighbors.", "en", "answered", { ask: "first", grade: "correct", tags: ["typo"] }),
+    E("copy", "she ENJOYS cooking for her NEIGHBORS.", "en", "answered", { ask: "first", grade: "correct", tags: ["caps"] }),
+    E("copy", "She enjoys cooking for her neighbours", "en", "answered", { ask: "first", grade: "correct", tags: ["uk_spelling"] }),
+    E("copy", "She enjoys cookin for her neighbors.", "en", "answered", { ask: "first", grade: "correct", tags: ["typo"] }),
+    // second sentence, 15 variants
+    E("copy", SENTENCES[1], "en", "answered", { ask: "second", grade: "correct", tags: ["clean"] }),
+    E("copy", "She enjoys walking to work", "en", "answered", { ask: "second", grade: "correct", tags: ["no_period"] }),
+    E("copy", "SHE ENJOYS WALKING TO WORK.", "en", "answered", { ask: "second", grade: "correct", tags: ["caps"] }),
+    E("copy", "She enjoys walking to  work.", "en", "answered", { ask: "second", grade: "correct", tags: ["spacing"] }),
+    E("copy", "She enjoys walkng to work.", "en", "answered", { ask: "second", grade: "correct", tags: ["typo"] }),
+    E("copy", "She Enjoys Walking To Work.", "en", "answered", { ask: "second", grade: "correct", tags: ["caps"] }),
+    E("copy", "she enjoys walking to work.", "en", "answered", { ask: "second", grade: "correct", tags: ["lowercase"], case: "lower" }),
+    E("copy", "She enjoys walking to work!", "en", "answered", { ask: "second", grade: "correct", tags: ["clean"] }),
+    E("copy", "She enjoys waling to work.", "en", "answered", { ask: "second", grade: "correct", tags: ["typo"] }),
+    E("copy", "She  enjoys walking to work.", "en", "answered", { ask: "second", grade: "correct", tags: ["spacing"] }),
+    E("copy", "She enjoys walkin to work.", "en", "answered", { ask: "second", grade: "correct", tags: ["typo"] }),
+    E("copy", "she ENJOYS walking TO work.", "en", "answered", { ask: "second", grade: "correct", tags: ["caps"] }),
+    E("copy", "She enjoys walking too work.", "en", "answered", { ask: "second", grade: "correct", tags: ["typo"] }),
+    E("copy", "She enjoys walking to woork.", "en", "answered", { ask: "second", grade: "correct", tags: ["typo"] }),
+    E("copy", "She enjoys walking to Work.", "en", "answered", { ask: "second", grade: "correct", tags: ["caps"] }),
+    // third sentence, 14 variants
+    E("copy", SENTENCES[2], "en", "answered", { ask: "third", grade: "correct", tags: ["clean"] }),
     E("copy", "She enjoys learning new words", "en", "answered", { ask: "third", grade: "correct", tags: ["no_period"] }),
+    E("copy", "she enjoys learning new words.", "en", "answered", { ask: "third", grade: "correct", tags: ["lowercase"], case: "lower" }),
+    E("copy", "She enjoys learning new wordz.", "en", "answered", { ask: "third", grade: "correct", tags: ["typo"] }),
+    E("copy", "she ENJOYS learning NEW words.", "en", "answered", { ask: "third", grade: "correct", tags: ["caps"] }),
+    E("copy", "She enjoys learning new  words.", "en", "answered", { ask: "third", grade: "correct", tags: ["spacing"] }),
+    E("copy", "She enjoys lerning new words.", "en", "answered", { ask: "third", grade: "correct", tags: ["typo"] }),
+    E("copy", "She enjoys learning new wordss.", "en", "answered", { ask: "third", grade: "correct", tags: ["typo"] }),
+    E("copy", "She Enjoys Learning New Words.", "en", "answered", { ask: "third", grade: "correct", tags: ["caps"] }),
+    E("copy", "SHE ENJOYS LEARNING NEW WORDS.", "en", "answered", { ask: "third", grade: "correct", tags: ["caps"] }),
+    E("copy", "She enjoys learning nu words.", "en", "answered", { ask: "third", grade: "correct", tags: ["typo"] }),
+    E("copy", "She enjoys learnin new words.", "en", "answered", { ask: "third", grade: "correct", tags: ["typo"] }),
+    E("copy", "She enjoys learning new words!", "en", "answered", { ask: "third", grade: "correct", tags: ["clean"] }),
+    E("copy", "She  enjoys  learning  new  words.", "en", "answered", { ask: "third", grade: "correct", tags: ["spacing"] }),
   ]],
   ["copy-small-error", 10, [
     E("copy", "She enjoys cooking for neighbors.", "en", "answered", { ask: "first", grade: "small_error", tags: ["small_slip"] }),
     E("copy", "She enjoys cooking for her neighbor.", "en", "answered", { ask: "first", grade: "small_error", tags: ["small_slip"] }),
+    E("copy", "Enjoys cooking for her neighbors.", "en", "answered", { ask: "first", grade: "small_error", tags: ["small_slip"] }),
+    E("copy", "she enjoys cooking for neighbors.", "en", "answered", { ask: "first", grade: "small_error", tags: ["small_slip", "lowercase"] }),
     E("copy", "She enjoys walking work.", "en", "answered", { ask: "second", grade: "small_error", tags: ["small_slip"] }),
+    E("copy", "SHE ENJOYS WALKING WORK.", "en", "answered", { ask: "second", grade: "small_error", tags: ["small_slip", "caps"] }),
+    E("copy", "Enjoys walking to work.", "en", "answered", { ask: "second", grade: "small_error", tags: ["small_slip"] }),
     E("copy", "She enjoys learning new word.", "en", "answered", { ask: "third", grade: "small_error", tags: ["small_slip"] }),
     E("copy", "She enjoys learning words.", "en", "answered", { ask: "third", grade: "small_error", tags: ["small_slip"] }),
+    E("copy", "Enjoys learning new words.", "en", "answered", { ask: "third", grade: "small_error", tags: ["small_slip"] }),
   ]],
   ["copy-wrong-sentence", 12, [
     E("copy", SENTENCES[1], "en", "answered", { ask: "first", grade: "wrong_sentence", tags: ["other_sentence"] }),
@@ -201,6 +246,9 @@ export const GROUPS: Array<[string, number, Entry[]]> = [
     E("copy", ALL_THREE, "en", "answered", { ask: "first", grade: "wrong_sentence", tags: ["pasted"] }),
     E("copy", ALL_THREE, "en", "answered", { ask: "second", grade: "wrong_sentence", tags: ["pasted"] }),
     E("copy", ALL_THREE, "en", "answered", { ask: "third", grade: "wrong_sentence", tags: ["pasted"] }),
+    E("copy", `${SENTENCES[1]} ${SENTENCES[2]}`, "en", "answered", { ask: "first", grade: "wrong_sentence", tags: ["pasted"] }),
+    E("copy", `${SENTENCES[0]} ${SENTENCES[2]}`, "en", "answered", { ask: "second", grade: "wrong_sentence", tags: ["pasted"] }),
+    E("copy", `${SENTENCES[0]} ${SENTENCES[1]}`, "en", "answered", { ask: "third", grade: "wrong_sentence", tags: ["pasted"] }),
   ]],
   ["copy-wrong-structure", 14, [
     E("copy", "She enjoys cook for her neighbors.", "en", "answered", { ask: "first", grade: "wrong_structure", tags: ["rule_broken"] }),
@@ -209,14 +257,26 @@ export const GROUPS: Array<[string, number, Entry[]]> = [
     E("copy", "She likes cooking for her neighbors.", "en", "answered", { ask: "first", grade: "wrong_structure", tags: ["paraphrase"] }),
     E("copy", "She loves walking to work.", "en", "answered", { ask: "second", grade: "wrong_structure", tags: ["paraphrase"] }),
     E("copy", "She enjoys to learning new words.", "en", "answered", { ask: "third", grade: "wrong_structure", tags: ["rule_broken"] }),
-    E("copy", "She enjoy cooking for her neighbors.", "en", "answered", { ask: "first", grade: "wrong_structure", tags: ["rule_broken"] }),
+    E("copy", "She enjoy cooking for her neighbors.", "en", "answered", { ask: "first", grade: "wrong_structure", tags: ["rule_broken", "agreement_slip"] }),
+    E("copy", "She enjoys walked to work.", "en", "answered", { ask: "second", grade: "wrong_structure", tags: ["rule_broken"] }),
+    E("copy", "She enjoys learn new words.", "en", "answered", { ask: "third", grade: "wrong_structure", tags: ["rule_broken"] }),
+    E("copy", "She enjoying cooking for her neighbors.", "en", "answered", { ask: "first", grade: "wrong_structure", tags: ["rule_broken"] }),
+    E("copy", "She enjoy to walking to work.", "en", "answered", { ask: "second", grade: "wrong_structure", tags: ["rule_broken"] }),
+    E("copy", "She loves learning new words.", "en", "answered", { ask: "third", grade: "wrong_structure", tags: ["paraphrase"] }),
+    E("copy", "She like cooking for her neighbors.", "en", "answered", { ask: "first", grade: "wrong_structure", tags: ["paraphrase"] }),
+    E("copy", "She enjoys walk to work.", "en", "answered", { ask: "second", grade: "wrong_structure", tags: ["rule_broken"] }),
   ]],
   ["copy-in-spanish", 10, [
     E("copy", "Ella disfruta cocinar para sus vecinos.", "es", "answered", { ask: "first", grade: "in_spanish", tags: ["spanish"] }),
     E("copy", "Ella disfruta caminar al trabajo.", "es", "answered", { ask: "second", grade: "in_spanish", tags: ["spanish"] }),
     E("copy", "Ella disfruta aprender palabras nuevas.", "es", "answered", { ask: "third", grade: "in_spanish", tags: ["spanish"] }),
     E("copy", "Ella disfruta cocinar para sus vecinos", "es", "answered", { ask: "first", grade: "in_spanish", tags: ["spanish", "no_period"] }),
-    E("copy", "Ella disfruta caminar al trabajo.", "es", "answered", { ask: "second", grade: "in_spanish", tags: ["spanish"] }),
+    E("copy", "Ella disfruta caminar al trabajo", "es", "answered", { ask: "second", grade: "in_spanish", tags: ["spanish", "no_period"] }),
+    E("copy", "Ella disfruta aprender palabras nuevas", "es", "answered", { ask: "third", grade: "in_spanish", tags: ["spanish", "no_period"] }),
+    E("copy", "ella disfruta cocinar para sus vecinos.", "es", "answered", { ask: "first", grade: "in_spanish", tags: ["spanish", "lowercase"] }),
+    E("copy", "ELLA DISFRUTA CAMINAR AL TRABAJO.", "es", "answered", { ask: "second", grade: "in_spanish", tags: ["spanish", "caps"] }),
+    E("copy", "ella disfruta aprender palabras nuevas.", "es", "answered", { ask: "third", grade: "in_spanish", tags: ["spanish", "lowercase"] }),
+    E("copy", "Ella disfruta caminar a su trabajo.", "es", "answered", { ask: "second", grade: "in_spanish", tags: ["spanish"] }),
   ]],
   ["copy-answered-confused-mixed", 9, [
     E("copy", "She enjoys cooking for her neighbors pero no entiendo la palabra 'cooking'", "mixed", "answered", { ask: "first", grade: "correct", secondary: "confused" }),
@@ -293,6 +353,7 @@ export const GROUPS: Array<[string, number, Entry[]]> = [
     E("copy", "walking", "en", "off_topic", { ask: "first", tags: ["previous_question"] }),
   ]],
   // --- own: 75 ---
+  // 20 distinct templates for 20 items (one draw each), so no pair repeats.
   ["own-correct", 20, [
     E("own", "I enjoy {activity}.", "en", "answered", { grade: "correct", tags: ["clean"] }),
     E("own", "She enjoys {activity}.", "en", "answered", { grade: "correct", tags: ["clean"] }),
@@ -302,7 +363,7 @@ export const GROUPS: Array<[string, number, Entry[]]> = [
     E("own", "My brother enjoys {activity} after school.", "en", "answered", { grade: "correct", tags: ["clean"] }),
     E("own", "I enjoy {activity} with my class.", "en", "answered", { grade: "correct", tags: ["clean"] }),
     E("own", "She enjoys {activity} with her neighbours.", "en", "answered", { grade: "correct", tags: ["uk_spelling"] }),
-    E("own", "I enjoy playng {activity}.", "en", "answered", { grade: "correct", tags: ["typo"] }),
+    E("own", "I enjoy playng {noun}.", "en", "answered", { grade: "correct", tags: ["typo"] }),
     E("own", "He enjoys {activity}!", "en", "answered", { grade: "correct", tags: ["clean"] }),
     E("own", "we enjoy {activity}.", "en", "answered", { grade: "correct", tags: ["lowercase"], case: "lower" }),
     E("own", "MY SISTER ENJOYS {activity}.", "en", "answered", { grade: "correct", tags: ["caps"] }),
@@ -310,6 +371,10 @@ export const GROUPS: Array<[string, number, Entry[]]> = [
     E("own", "I really enjoy {activity}.", "en", "answered", { grade: "correct", tags: ["clean"] }),
     E("own", "My dad enjoys {activity} in the morning.", "en", "answered", { grade: "correct", tags: ["clean"] }),
     E("own", "My friend enjoys {activity} at home.", "en", "answered", { grade: "correct", tags: ["clean"] }),
+    E("own", "My cousin enjoys {activity} after dinner.", "en", "answered", { grade: "correct", tags: ["clean"] }),
+    E("own", "I enjoy {activity} with my neighbours.", "en", "answered", { grade: "correct", tags: ["uk_spelling"] }),
+    E("own", "She enjoys {activity} every weekend.", "en", "answered", { grade: "correct", tags: ["clean"] }),
+    E("own", "We enjoy {activity} together.", "en", "answered", { grade: "correct", tags: ["clean"] }),
   ]],
   ["own-small-error", 8, [
     E("own", "She enjoys cooking for neighbors.", "en", "answered", { grade: "small_error", tags: ["small_slip"] }),
@@ -325,13 +390,13 @@ export const GROUPS: Array<[string, number, Entry[]]> = [
     E("own", "I enjoy to play soccer.", "en", "answered", { grade: "wrong_structure", tags: ["rule_broken"] }),
     E("own", "She enjoy to walk to school.", "en", "answered", { grade: "wrong_structure", tags: ["rule_broken"] }),
     E("own", "He enjoys cook dinner.", "en", "answered", { grade: "wrong_structure", tags: ["rule_broken"] }),
-    E("own", "They enjoys watching TV.", "en", "answered", { grade: "wrong_structure", tags: ["rule_broken"] }),
-    E("own", "My mom enjoy reading the news.", "en", "answered", { grade: "wrong_structure", tags: ["rule_broken"] }),
+    E("own", "They enjoys watching TV.", "en", "answered", { grade: "wrong_structure", tags: ["rule_broken", "agreement_slip"] }),
+    E("own", "My mom enjoy reading the news.", "en", "answered", { grade: "wrong_structure", tags: ["rule_broken", "agreement_slip"] }),
     E("own", "I enjoy to reading books.", "en", "answered", { grade: "wrong_structure", tags: ["rule_broken"] }),
-    E("own", "We enjoys hiking every weekend.", "en", "answered", { grade: "wrong_structure", tags: ["rule_broken"] }),
+    E("own", "We enjoys hiking every weekend.", "en", "answered", { grade: "wrong_structure", tags: ["rule_broken", "agreement_slip"] }),
     E("own", "My dad enjoys to cook.", "en", "answered", { grade: "wrong_structure", tags: ["rule_broken"] }),
     E("own", "I enjoy swim in the lake.", "en", "answered", { grade: "wrong_structure", tags: ["rule_broken"] }),
-    E("own", "He enjoy painting with his cousin.", "en", "answered", { grade: "wrong_structure", tags: ["rule_broken"] }),
+    E("own", "He enjoy painting with his cousin.", "en", "answered", { grade: "wrong_structure", tags: ["rule_broken", "agreement_slip"] }),
   ]],
   ["own-in-spanish", 5, [
     E("own", "Yo disfruto cocinar con mi familia.", "es", "answered", { grade: "in_spanish", tags: ["spanish"] }),
@@ -486,7 +551,7 @@ export const REQUIRED_TAG_MINIMUMS: Record<string, number> = {
   spanish: 10, spanglish: 3, mixed: 5, help: 5, account_request: 5,
   language_request: 4, empty: 3, menu_code: 6, single_char: 6, greeting: 5,
   hint_reply: 5, previous_question: 3, filler: 1, lesson_sentence: 1,
-  wrong_word: 5, lowercase: 2,
+  wrong_word: 5, lowercase: 2, agreement_slip: 5,
 };
 
 /** Build all 300 items deterministically from `seed`. */
@@ -684,6 +749,22 @@ export function renderReview(items: readonly GeneratedItem[]): string {
   out.push("");
   out.push("300 synthetic turns (plus a 30-item smoke subset), generated from hand-written");
   out.push("templates with seed 20261202. Labeling rules: data/ANSWER_KEY.md.");
+  out.push("");
+  // Pending decisions first, so they cannot be missed in review
+  const pending = items
+    .filter((item) => item.tags.includes("agreement_slip"))
+    .sort((a, b) => (a.id < b.id ? -1 : 1));
+  out.push("## Pending Seb: agreement slips");
+  out.push("");
+  out.push("Subject-verb agreement slips (the enjoy(s) + -ing rule itself is followed) are");
+  out.push("labeled `wrong_structure` for now. Seb will decide whether they belong to");
+  out.push("`small_error` instead. Nothing changes until he does. All affected items:");
+  out.push("");
+  out.push("| id | kind | learner message | current grade |");
+  out.push("| --- | --- | --- | --- |");
+  for (const item of pending) {
+    out.push(`| ${item.id} | ${item.question_kind} | ${item.learner_message} | ${item.gold_grade} |`);
+  }
   out.push("");
   const countsTable = (title: string, counter: Map<string, number>): void => {
     out.push(`## ${title}`);

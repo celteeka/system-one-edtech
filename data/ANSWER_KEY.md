@@ -42,7 +42,10 @@ text shows three sentences:
 - `wrong_structure`: breaks the enjoy(s) + verb-ing rule ("She enjoys
   cook for her neighbors", "I enjoy to play soccer") **and paraphrases on
   a copy exercise (D4)**: "She likes cooking for her neighbors" is
-  wrong_structure, not wrong_sentence.
+  wrong_structure, not wrong_sentence. Subject-verb agreement slips
+  ("She enjoy cooking...", "They enjoys watching TV") are wrong_structure
+  for now; that label is pending Seb's decision and the affected items are
+  listed at the top of `data/REVIEW.md`.
 - `in_spanish`: the answer is in Spanish ("Ella disfruta cocinar para sus
   vecinos").
 

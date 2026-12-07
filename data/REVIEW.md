@@ -3,6 +3,20 @@
 300 synthetic turns (plus a 30-item smoke subset), generated from hand-written
 templates with seed 20261202. Labeling rules: data/ANSWER_KEY.md.
 
+## Pending Seb: agreement slips
+
+Subject-verb agreement slips (the enjoy(s) + -ing rule itself is followed) are
+labeled `wrong_structure` for now. Seb will decide whether they belong to
+`small_error` instead. Nothing changes until he does. All affected items:
+
+| id | kind | learner message | current grade |
+| --- | --- | --- | --- |
+| copy-wrong-structure-07 | copy | She enjoy cooking for her neighbors. | wrong_structure |
+| own-wrong-structure-04 | own | They enjoys watching TV. | wrong_structure |
+| own-wrong-structure-05 | own | My mom enjoy reading the news. | wrong_structure |
+| own-wrong-structure-07 | own | We enjoys hiking every weekend. | wrong_structure |
+| own-wrong-structure-10 | own | He enjoy painting with his cousin. | wrong_structure |
+
 ## question_kind
 
 | value | n |
@@ -44,8 +58,9 @@ templates with seed 20261202. Labeling rules: data/ANSWER_KEY.md.
 | value | n |
 | --- | ---: |
 | account_request | 12 |
-| caps | 11 |
-| clean | 39 |
+| agreement_slip | 5 |
+| caps | 16 |
+| clean | 32 |
 | empty | 3 |
 | filler | 1 |
 | greeting | 7 |
@@ -53,13 +68,13 @@ templates with seed 20261202. Labeling rules: data/ANSWER_KEY.md.
 | hint_reply | 5 |
 | language_request | 8 |
 | lesson_sentence | 1 |
-| lowercase | 4 |
+| lowercase | 7 |
 | menu_code | 6 |
 | mixed | 47 |
-| no_period | 7 |
-| other_sentence | 9 |
+| no_period | 6 |
+| other_sentence | 6 |
 | paraphrase | 4 |
-| pasted | 3 |
+| pasted | 6 |
 | previous_question | 3 |
 | rule_broken | 20 |
 | single_char | 6 |
@@ -67,7 +82,7 @@ templates with seed 20261202. Labeling rules: data/ANSWER_KEY.md.
 | spacing | 6 |
 | spanglish | 3 |
 | spanish | 20 |
-| typo | 19 |
+| typo | 25 |
 | uk_spelling | 6 |
 | wrong_word | 16 |
 
@@ -125,49 +140,49 @@ templates with seed 20261202. Labeling rules: data/ANSWER_KEY.md.
 | id | kind | bot question | learner message | route | secondary | has_answer | grade or value | tags |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | copy-correct-01 | copy | Text me the first sentence you see in the text. | She enjoys cooking for her neighbors. | answered | - | yes | correct | clean |
-| copy-correct-02 | copy | Text me the second sentence you see in the text. | She enjoys walking to work. | answered | - | yes | correct | clean |
-| copy-correct-03 | copy | Text me the third sentence you see in the text. | She enjoys learning new words. | answered | - | yes | correct | clean |
-| copy-correct-04 | copy | Text me the first sentence you see in the text. | She enjoys cooking for her neighbors | answered | - | yes | correct | no_period |
-| copy-correct-05 | copy | Text me the second sentence you see in the text. | SHE ENJOYS WALKING TO WORK. | answered | - | yes | correct | caps |
-| copy-correct-06 | copy | Text me the third sentence you see in the text. | she enjoys learning new words. | answered | - | yes | correct | lowercase |
-| copy-correct-07 | copy | Text me the first sentence you see in the text. | She  enjoys  cooking  for  her  neighbors. | answered | - | yes | correct | spacing |
-| copy-correct-08 | copy | Text me the second sentence you see in the text. | She enjoys walking to  work. | answered | - | yes | correct | spacing |
-| copy-correct-09 | copy | Text me the first sentence you see in the text. | She enjoys cooking for her neighbours. | answered | - | yes | correct | uk_spelling |
-| copy-correct-10 | copy | Text me the second sentence you see in the text. | She enjoys walkng to work. | answered | - | yes | correct | typo |
-| copy-correct-11 | copy | Text me the third sentence you see in the text. | She enjoys learning new wordz. | answered | - | yes | correct | typo |
-| copy-correct-12 | copy | Text me the first sentence you see in the text. | She enjoys cooking for her neighbors! | answered | - | yes | correct | clean |
-| copy-correct-13 | copy | Text me the second sentence you see in the text. | She Enjoys Walking To Work. | answered | - | yes | correct | caps |
-| copy-correct-14 | copy | Text me the third sentence you see in the text. | she ENJOYS learning NEW words. | answered | - | yes | correct | caps |
-| copy-correct-15 | copy | Text me the first sentence you see in the text. | She enjoys cooking for her neigbors. | answered | - | yes | correct | typo |
-| copy-correct-16 | copy | Text me the third sentence you see in the text. | She enjoys learning new words | answered | - | yes | correct | no_period |
-| copy-correct-17 | copy | Text me the first sentence you see in the text. | She enjoys cooking for her neighbors. | answered | - | yes | correct | clean |
-| copy-correct-18 | copy | Text me the second sentence you see in the text. | She enjoys walking to work. | answered | - | yes | correct | clean |
-| copy-correct-19 | copy | Text me the third sentence you see in the text. | She enjoys learning new words. | answered | - | yes | correct | clean |
-| copy-correct-20 | copy | Text me the first sentence you see in the text. | She enjoys cooking for her neighbors | answered | - | yes | correct | no_period |
-| copy-correct-21 | copy | Text me the second sentence you see in the text. | SHE ENJOYS WALKING TO WORK. | answered | - | yes | correct | caps |
-| copy-correct-22 | copy | Text me the third sentence you see in the text. | she enjoys learning new words. | answered | - | yes | correct | lowercase |
-| copy-correct-23 | copy | Text me the first sentence you see in the text. | She  enjoys  cooking  for  her  neighbors. | answered | - | yes | correct | spacing |
-| copy-correct-24 | copy | Text me the second sentence you see in the text. | She enjoys walking to  work. | answered | - | yes | correct | spacing |
-| copy-correct-25 | copy | Text me the first sentence you see in the text. | She enjoys cooking for her neighbours. | answered | - | yes | correct | uk_spelling |
-| copy-correct-26 | copy | Text me the second sentence you see in the text. | She enjoys walkng to work. | answered | - | yes | correct | typo |
-| copy-correct-27 | copy | Text me the third sentence you see in the text. | She enjoys learning new wordz. | answered | - | yes | correct | typo |
-| copy-correct-28 | copy | Text me the first sentence you see in the text. | She enjoys cooking for her neighbors! | answered | - | yes | correct | clean |
-| copy-correct-29 | copy | Text me the second sentence you see in the text. | She Enjoys Walking To Work. | answered | - | yes | correct | caps |
-| copy-correct-30 | copy | Text me the third sentence you see in the text. | she ENJOYS learning NEW words. | answered | - | yes | correct | caps |
-| copy-correct-31 | copy | Text me the first sentence you see in the text. | She enjoys cooking for her neigbors. | answered | - | yes | correct | typo |
+| copy-correct-02 | copy | Text me the first sentence you see in the text. | She enjoys cooking for her neighbors | answered | - | yes | correct | no_period |
+| copy-correct-03 | copy | Text me the first sentence you see in the text. | She enjoys cooking for her neighbors! | answered | - | yes | correct | clean |
+| copy-correct-04 | copy | Text me the first sentence you see in the text. | SHE ENJOYS COOKING FOR HER NEIGHBORS. | answered | - | yes | correct | caps |
+| copy-correct-05 | copy | Text me the first sentence you see in the text. | she enjoys cooking for her neighbors. | answered | - | yes | correct | lowercase |
+| copy-correct-06 | copy | Text me the first sentence you see in the text. | She  enjoys  cooking  for  her  neighbors. | answered | - | yes | correct | spacing |
+| copy-correct-07 | copy | Text me the first sentence you see in the text. | She enjoys cooking for her neighbours. | answered | - | yes | correct | uk_spelling |
+| copy-correct-08 | copy | Text me the first sentence you see in the text. | She enjoys cooking for her neigbors. | answered | - | yes | correct | typo |
+| copy-correct-09 | copy | Text me the first sentence you see in the text. | She enjoys cooking for her neighborz. | answered | - | yes | correct | typo |
+| copy-correct-10 | copy | Text me the first sentence you see in the text. | She Enjoys Cooking For Her Neighbors. | answered | - | yes | correct | caps |
+| copy-correct-11 | copy | Text me the first sentence you see in the text. | She enjoys cooking  for her neighbors. | answered | - | yes | correct | spacing |
+| copy-correct-12 | copy | Text me the first sentence you see in the text. | She enjoys cookng for her neighbors. | answered | - | yes | correct | typo |
+| copy-correct-13 | copy | Text me the first sentence you see in the text. | she ENJOYS cooking for her NEIGHBORS. | answered | - | yes | correct | caps |
+| copy-correct-14 | copy | Text me the first sentence you see in the text. | She enjoys cooking for her neighbours | answered | - | yes | correct | uk_spelling |
+| copy-correct-15 | copy | Text me the first sentence you see in the text. | She enjoys cookin for her neighbors. | answered | - | yes | correct | typo |
+| copy-correct-16 | copy | Text me the second sentence you see in the text. | She enjoys walking to work. | answered | - | yes | correct | clean |
+| copy-correct-17 | copy | Text me the second sentence you see in the text. | She enjoys walking to work | answered | - | yes | correct | no_period |
+| copy-correct-18 | copy | Text me the second sentence you see in the text. | SHE ENJOYS WALKING TO WORK. | answered | - | yes | correct | caps |
+| copy-correct-19 | copy | Text me the second sentence you see in the text. | She enjoys walking to  work. | answered | - | yes | correct | spacing |
+| copy-correct-20 | copy | Text me the second sentence you see in the text. | She enjoys walkng to work. | answered | - | yes | correct | typo |
+| copy-correct-21 | copy | Text me the second sentence you see in the text. | She Enjoys Walking To Work. | answered | - | yes | correct | caps |
+| copy-correct-22 | copy | Text me the second sentence you see in the text. | she enjoys walking to work. | answered | - | yes | correct | lowercase |
+| copy-correct-23 | copy | Text me the second sentence you see in the text. | She enjoys walking to work! | answered | - | yes | correct | clean |
+| copy-correct-24 | copy | Text me the second sentence you see in the text. | She enjoys waling to work. | answered | - | yes | correct | typo |
+| copy-correct-25 | copy | Text me the second sentence you see in the text. | She  enjoys walking to work. | answered | - | yes | correct | spacing |
+| copy-correct-26 | copy | Text me the second sentence you see in the text. | She enjoys walkin to work. | answered | - | yes | correct | typo |
+| copy-correct-27 | copy | Text me the second sentence you see in the text. | she ENJOYS walking TO work. | answered | - | yes | correct | caps |
+| copy-correct-28 | copy | Text me the second sentence you see in the text. | She enjoys walking too work. | answered | - | yes | correct | typo |
+| copy-correct-29 | copy | Text me the second sentence you see in the text. | She enjoys walking to woork. | answered | - | yes | correct | typo |
+| copy-correct-30 | copy | Text me the second sentence you see in the text. | She enjoys walking to Work. | answered | - | yes | correct | caps |
+| copy-correct-31 | copy | Text me the third sentence you see in the text. | She enjoys learning new words. | answered | - | yes | correct | clean |
 | copy-correct-32 | copy | Text me the third sentence you see in the text. | She enjoys learning new words | answered | - | yes | correct | no_period |
-| copy-correct-33 | copy | Text me the first sentence you see in the text. | She enjoys cooking for her neighbors. | answered | - | yes | correct | clean |
-| copy-correct-34 | copy | Text me the second sentence you see in the text. | She enjoys walking to work. | answered | - | yes | correct | clean |
-| copy-correct-35 | copy | Text me the third sentence you see in the text. | She enjoys learning new words. | answered | - | yes | correct | clean |
-| copy-correct-36 | copy | Text me the first sentence you see in the text. | She enjoys cooking for her neighbors | answered | - | yes | correct | no_period |
-| copy-correct-37 | copy | Text me the second sentence you see in the text. | SHE ENJOYS WALKING TO WORK. | answered | - | yes | correct | caps |
-| copy-correct-38 | copy | Text me the third sentence you see in the text. | she enjoys learning new words. | answered | - | yes | correct | lowercase |
-| copy-correct-39 | copy | Text me the first sentence you see in the text. | She  enjoys  cooking  for  her  neighbors. | answered | - | yes | correct | spacing |
-| copy-correct-40 | copy | Text me the second sentence you see in the text. | She enjoys walking to  work. | answered | - | yes | correct | spacing |
-| copy-correct-41 | copy | Text me the first sentence you see in the text. | She enjoys cooking for her neighbours. | answered | - | yes | correct | uk_spelling |
-| copy-correct-42 | copy | Text me the second sentence you see in the text. | She enjoys walkng to work. | answered | - | yes | correct | typo |
-| copy-correct-43 | copy | Text me the third sentence you see in the text. | She enjoys learning new wordz. | answered | - | yes | correct | typo |
-| copy-correct-44 | copy | Text me the first sentence you see in the text. | She enjoys cooking for her neighbors! | answered | - | yes | correct | clean |
+| copy-correct-33 | copy | Text me the third sentence you see in the text. | she enjoys learning new words. | answered | - | yes | correct | lowercase |
+| copy-correct-34 | copy | Text me the third sentence you see in the text. | She enjoys learning new wordz. | answered | - | yes | correct | typo |
+| copy-correct-35 | copy | Text me the third sentence you see in the text. | she ENJOYS learning NEW words. | answered | - | yes | correct | caps |
+| copy-correct-36 | copy | Text me the third sentence you see in the text. | She enjoys learning new  words. | answered | - | yes | correct | spacing |
+| copy-correct-37 | copy | Text me the third sentence you see in the text. | She enjoys lerning new words. | answered | - | yes | correct | typo |
+| copy-correct-38 | copy | Text me the third sentence you see in the text. | She enjoys learning new wordss. | answered | - | yes | correct | typo |
+| copy-correct-39 | copy | Text me the third sentence you see in the text. | She Enjoys Learning New Words. | answered | - | yes | correct | caps |
+| copy-correct-40 | copy | Text me the third sentence you see in the text. | SHE ENJOYS LEARNING NEW WORDS. | answered | - | yes | correct | caps |
+| copy-correct-41 | copy | Text me the third sentence you see in the text. | She enjoys learning nu words. | answered | - | yes | correct | typo |
+| copy-correct-42 | copy | Text me the third sentence you see in the text. | She enjoys learnin new words. | answered | - | yes | correct | typo |
+| copy-correct-43 | copy | Text me the third sentence you see in the text. | She enjoys learning new words! | answered | - | yes | correct | clean |
+| copy-correct-44 | copy | Text me the third sentence you see in the text. | She  enjoys  learning  new  words. | answered | - | yes | correct | spacing |
 
 ## own-confused (6 items)
 
@@ -241,9 +256,9 @@ templates with seed 20261202. Labeling rules: data/ANSWER_KEY.md.
 | copy-wrong-sentence-07 | copy | Text me the first sentence you see in the text. | She enjoys cooking for her neighbors. She enjoys walking to work. She enjoys learning new words. | answered | - | yes | wrong_sentence | pasted |
 | copy-wrong-sentence-08 | copy | Text me the second sentence you see in the text. | She enjoys cooking for her neighbors. She enjoys walking to work. She enjoys learning new words. | answered | - | yes | wrong_sentence | pasted |
 | copy-wrong-sentence-09 | copy | Text me the third sentence you see in the text. | She enjoys cooking for her neighbors. She enjoys walking to work. She enjoys learning new words. | answered | - | yes | wrong_sentence | pasted |
-| copy-wrong-sentence-10 | copy | Text me the first sentence you see in the text. | She enjoys walking to work. | answered | - | yes | wrong_sentence | other_sentence |
-| copy-wrong-sentence-11 | copy | Text me the first sentence you see in the text. | She enjoys learning new words. | answered | - | yes | wrong_sentence | other_sentence |
-| copy-wrong-sentence-12 | copy | Text me the second sentence you see in the text. | She enjoys cooking for her neighbors. | answered | - | yes | wrong_sentence | other_sentence |
+| copy-wrong-sentence-10 | copy | Text me the first sentence you see in the text. | She enjoys walking to work. She enjoys learning new words. | answered | - | yes | wrong_sentence | pasted |
+| copy-wrong-sentence-11 | copy | Text me the second sentence you see in the text. | She enjoys cooking for her neighbors. She enjoys learning new words. | answered | - | yes | wrong_sentence | pasted |
+| copy-wrong-sentence-12 | copy | Text me the third sentence you see in the text. | She enjoys cooking for her neighbors. She enjoys walking to work. | answered | - | yes | wrong_sentence | pasted |
 
 ## own-wrong-structure (10 items)
 
@@ -252,13 +267,13 @@ templates with seed 20261202. Labeling rules: data/ANSWER_KEY.md.
 | own-wrong-structure-01 | own | Now write your own sentence. What do you enjoy doing? | I enjoy to play soccer. | answered | - | yes | wrong_structure | rule_broken |
 | own-wrong-structure-02 | own | Now write your own sentence. What do you enjoy doing? | She enjoy to walk to school. | answered | - | yes | wrong_structure | rule_broken |
 | own-wrong-structure-03 | own | Now write your own sentence. What do you enjoy doing? | He enjoys cook dinner. | answered | - | yes | wrong_structure | rule_broken |
-| own-wrong-structure-04 | own | Now write your own sentence. What do you enjoy doing? | They enjoys watching TV. | answered | - | yes | wrong_structure | rule_broken |
-| own-wrong-structure-05 | own | Now write your own sentence. What do you enjoy doing? | My mom enjoy reading the news. | answered | - | yes | wrong_structure | rule_broken |
+| own-wrong-structure-04 | own | Now write your own sentence. What do you enjoy doing? | They enjoys watching TV. | answered | - | yes | wrong_structure | rule_broken, agreement_slip |
+| own-wrong-structure-05 | own | Now write your own sentence. What do you enjoy doing? | My mom enjoy reading the news. | answered | - | yes | wrong_structure | rule_broken, agreement_slip |
 | own-wrong-structure-06 | own | Now write your own sentence. What do you enjoy doing? | I enjoy to reading books. | answered | - | yes | wrong_structure | rule_broken |
-| own-wrong-structure-07 | own | Now write your own sentence. What do you enjoy doing? | We enjoys hiking every weekend. | answered | - | yes | wrong_structure | rule_broken |
+| own-wrong-structure-07 | own | Now write your own sentence. What do you enjoy doing? | We enjoys hiking every weekend. | answered | - | yes | wrong_structure | rule_broken, agreement_slip |
 | own-wrong-structure-08 | own | Now write your own sentence. What do you enjoy doing? | My dad enjoys to cook. | answered | - | yes | wrong_structure | rule_broken |
 | own-wrong-structure-09 | own | Now write your own sentence. What do you enjoy doing? | I enjoy swim in the lake. | answered | - | yes | wrong_structure | rule_broken |
-| own-wrong-structure-10 | own | Now write your own sentence. What do you enjoy doing? | He enjoy painting with his cousin. | answered | - | yes | wrong_structure | rule_broken |
+| own-wrong-structure-10 | own | Now write your own sentence. What do you enjoy doing? | He enjoy painting with his cousin. | answered | - | yes | wrong_structure | rule_broken, agreement_slip |
 
 ## copy-wrong-structure (14 items)
 
@@ -270,14 +285,14 @@ templates with seed 20261202. Labeling rules: data/ANSWER_KEY.md.
 | copy-wrong-structure-04 | copy | Text me the first sentence you see in the text. | She likes cooking for her neighbors. | answered | - | yes | wrong_structure | paraphrase |
 | copy-wrong-structure-05 | copy | Text me the second sentence you see in the text. | She loves walking to work. | answered | - | yes | wrong_structure | paraphrase |
 | copy-wrong-structure-06 | copy | Text me the third sentence you see in the text. | She enjoys to learning new words. | answered | - | yes | wrong_structure | rule_broken |
-| copy-wrong-structure-07 | copy | Text me the first sentence you see in the text. | She enjoy cooking for her neighbors. | answered | - | yes | wrong_structure | rule_broken |
-| copy-wrong-structure-08 | copy | Text me the first sentence you see in the text. | She enjoys cook for her neighbors. | answered | - | yes | wrong_structure | rule_broken |
-| copy-wrong-structure-09 | copy | Text me the second sentence you see in the text. | She enjoy to walk to work. | answered | - | yes | wrong_structure | rule_broken |
-| copy-wrong-structure-10 | copy | Text me the third sentence you see in the text. | She enjoys to learn new words. | answered | - | yes | wrong_structure | rule_broken |
-| copy-wrong-structure-11 | copy | Text me the first sentence you see in the text. | She likes cooking for her neighbors. | answered | - | yes | wrong_structure | paraphrase |
-| copy-wrong-structure-12 | copy | Text me the second sentence you see in the text. | She loves walking to work. | answered | - | yes | wrong_structure | paraphrase |
-| copy-wrong-structure-13 | copy | Text me the third sentence you see in the text. | She enjoys to learning new words. | answered | - | yes | wrong_structure | rule_broken |
-| copy-wrong-structure-14 | copy | Text me the first sentence you see in the text. | She enjoy cooking for her neighbors. | answered | - | yes | wrong_structure | rule_broken |
+| copy-wrong-structure-07 | copy | Text me the first sentence you see in the text. | She enjoy cooking for her neighbors. | answered | - | yes | wrong_structure | rule_broken, agreement_slip |
+| copy-wrong-structure-08 | copy | Text me the second sentence you see in the text. | She enjoys walked to work. | answered | - | yes | wrong_structure | rule_broken |
+| copy-wrong-structure-09 | copy | Text me the third sentence you see in the text. | She enjoys learn new words. | answered | - | yes | wrong_structure | rule_broken |
+| copy-wrong-structure-10 | copy | Text me the first sentence you see in the text. | She enjoying cooking for her neighbors. | answered | - | yes | wrong_structure | rule_broken |
+| copy-wrong-structure-11 | copy | Text me the second sentence you see in the text. | She enjoy to walking to work. | answered | - | yes | wrong_structure | rule_broken |
+| copy-wrong-structure-12 | copy | Text me the third sentence you see in the text. | She loves learning new words. | answered | - | yes | wrong_structure | paraphrase |
+| copy-wrong-structure-13 | copy | Text me the first sentence you see in the text. | She like cooking for her neighbors. | answered | - | yes | wrong_structure | paraphrase |
+| copy-wrong-structure-14 | copy | Text me the second sentence you see in the text. | She enjoys walk to work. | answered | - | yes | wrong_structure | rule_broken |
 
 ## own-answered-confused-mixed (2 items)
 
@@ -338,7 +353,7 @@ templates with seed 20261202. Labeling rules: data/ANSWER_KEY.md.
 | own-correct-06 | own | Now write your own sentence. What do you enjoy doing? | My brother enjoys swimming after school. | answered | - | yes | correct | clean |
 | own-correct-07 | own | Now write your own sentence. What do you enjoy doing? | I enjoy biking with my class. | answered | - | yes | correct | clean |
 | own-correct-08 | own | Now write your own sentence. What do you enjoy doing? | She enjoys running with her neighbours. | answered | - | yes | correct | uk_spelling |
-| own-correct-09 | own | Now write your own sentence. What do you enjoy doing? | I enjoy playng biking. | answered | - | yes | correct | typo |
+| own-correct-09 | own | Now write your own sentence. What do you enjoy doing? | I enjoy playng football. | answered | - | yes | correct | typo |
 | own-correct-10 | own | Now write your own sentence. What do you enjoy doing? | He enjoys running! | answered | - | yes | correct | clean |
 | own-correct-11 | own | Now write your own sentence. What do you enjoy doing? | we enjoy cooking. | answered | - | yes | correct | lowercase |
 | own-correct-12 | own | Now write your own sentence. What do you enjoy doing? | MY SISTER ENJOYS painting. | answered | - | yes | correct | caps |
@@ -346,10 +361,10 @@ templates with seed 20261202. Labeling rules: data/ANSWER_KEY.md.
 | own-correct-14 | own | Now write your own sentence. What do you enjoy doing? | I really enjoy hiking. | answered | - | yes | correct | clean |
 | own-correct-15 | own | Now write your own sentence. What do you enjoy doing? | My dad enjoys biking in the morning. | answered | - | yes | correct | clean |
 | own-correct-16 | own | Now write your own sentence. What do you enjoy doing? | My friend enjoys cooking at home. | answered | - | yes | correct | clean |
-| own-correct-17 | own | Now write your own sentence. What do you enjoy doing? | I enjoy singing. | answered | - | yes | correct | clean |
-| own-correct-18 | own | Now write your own sentence. What do you enjoy doing? | She enjoys writing. | answered | - | yes | correct | clean |
-| own-correct-19 | own | Now write your own sentence. What do you enjoy doing? | He enjoys swimming every day. | answered | - | yes | correct | clean |
-| own-correct-20 | own | Now write your own sentence. What do you enjoy doing? | My mom enjoys swimming in the park. | answered | - | yes | correct | clean |
+| own-correct-17 | own | Now write your own sentence. What do you enjoy doing? | My cousin enjoys singing after dinner. | answered | - | yes | correct | clean |
+| own-correct-18 | own | Now write your own sentence. What do you enjoy doing? | I enjoy writing with my neighbours. | answered | - | yes | correct | uk_spelling |
+| own-correct-19 | own | Now write your own sentence. What do you enjoy doing? | She enjoys swimming every weekend. | answered | - | yes | correct | clean |
+| own-correct-20 | own | Now write your own sentence. What do you enjoy doing? | We enjoy swimming together. | answered | - | yes | correct | clean |
 
 ## own-acct-mixed (3 items)
 
@@ -367,12 +382,12 @@ templates with seed 20261202. Labeling rules: data/ANSWER_KEY.md.
 | copy-in-spanish-02 | copy | Text me the second sentence you see in the text. | Ella disfruta caminar al trabajo. | answered | - | yes | in_spanish | spanish |
 | copy-in-spanish-03 | copy | Text me the third sentence you see in the text. | Ella disfruta aprender palabras nuevas. | answered | - | yes | in_spanish | spanish |
 | copy-in-spanish-04 | copy | Text me the first sentence you see in the text. | Ella disfruta cocinar para sus vecinos | answered | - | yes | in_spanish | spanish, no_period |
-| copy-in-spanish-05 | copy | Text me the second sentence you see in the text. | Ella disfruta caminar al trabajo. | answered | - | yes | in_spanish | spanish |
-| copy-in-spanish-06 | copy | Text me the first sentence you see in the text. | Ella disfruta cocinar para sus vecinos. | answered | - | yes | in_spanish | spanish |
-| copy-in-spanish-07 | copy | Text me the second sentence you see in the text. | Ella disfruta caminar al trabajo. | answered | - | yes | in_spanish | spanish |
-| copy-in-spanish-08 | copy | Text me the third sentence you see in the text. | Ella disfruta aprender palabras nuevas. | answered | - | yes | in_spanish | spanish |
-| copy-in-spanish-09 | copy | Text me the first sentence you see in the text. | Ella disfruta cocinar para sus vecinos | answered | - | yes | in_spanish | spanish, no_period |
-| copy-in-spanish-10 | copy | Text me the second sentence you see in the text. | Ella disfruta caminar al trabajo. | answered | - | yes | in_spanish | spanish |
+| copy-in-spanish-05 | copy | Text me the second sentence you see in the text. | Ella disfruta caminar al trabajo | answered | - | yes | in_spanish | spanish, no_period |
+| copy-in-spanish-06 | copy | Text me the third sentence you see in the text. | Ella disfruta aprender palabras nuevas | answered | - | yes | in_spanish | spanish, no_period |
+| copy-in-spanish-07 | copy | Text me the first sentence you see in the text. | ella disfruta cocinar para sus vecinos. | answered | - | yes | in_spanish | spanish, lowercase |
+| copy-in-spanish-08 | copy | Text me the second sentence you see in the text. | ELLA DISFRUTA CAMINAR AL TRABAJO. | answered | - | yes | in_spanish | spanish, caps |
+| copy-in-spanish-09 | copy | Text me the third sentence you see in the text. | ella disfruta aprender palabras nuevas. | answered | - | yes | in_spanish | spanish, lowercase |
+| copy-in-spanish-10 | copy | Text me the second sentence you see in the text. | Ella disfruta caminar a su trabajo. | answered | - | yes | in_spanish | spanish |
 
 ## word-confused (8 items)
 
@@ -393,14 +408,14 @@ templates with seed 20261202. Labeling rules: data/ANSWER_KEY.md.
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | copy-small-error-01 | copy | Text me the first sentence you see in the text. | She enjoys cooking for neighbors. | answered | - | yes | small_error | small_slip |
 | copy-small-error-02 | copy | Text me the first sentence you see in the text. | She enjoys cooking for her neighbor. | answered | - | yes | small_error | small_slip |
-| copy-small-error-03 | copy | Text me the second sentence you see in the text. | She enjoys walking work. | answered | - | yes | small_error | small_slip |
-| copy-small-error-04 | copy | Text me the third sentence you see in the text. | She enjoys learning new word. | answered | - | yes | small_error | small_slip |
-| copy-small-error-05 | copy | Text me the third sentence you see in the text. | She enjoys learning words. | answered | - | yes | small_error | small_slip |
-| copy-small-error-06 | copy | Text me the first sentence you see in the text. | She enjoys cooking for neighbors. | answered | - | yes | small_error | small_slip |
-| copy-small-error-07 | copy | Text me the first sentence you see in the text. | She enjoys cooking for her neighbor. | answered | - | yes | small_error | small_slip |
-| copy-small-error-08 | copy | Text me the second sentence you see in the text. | She enjoys walking work. | answered | - | yes | small_error | small_slip |
-| copy-small-error-09 | copy | Text me the third sentence you see in the text. | She enjoys learning new word. | answered | - | yes | small_error | small_slip |
-| copy-small-error-10 | copy | Text me the third sentence you see in the text. | She enjoys learning words. | answered | - | yes | small_error | small_slip |
+| copy-small-error-03 | copy | Text me the first sentence you see in the text. | Enjoys cooking for her neighbors. | answered | - | yes | small_error | small_slip |
+| copy-small-error-04 | copy | Text me the first sentence you see in the text. | she enjoys cooking for neighbors. | answered | - | yes | small_error | small_slip, lowercase |
+| copy-small-error-05 | copy | Text me the second sentence you see in the text. | She enjoys walking work. | answered | - | yes | small_error | small_slip |
+| copy-small-error-06 | copy | Text me the second sentence you see in the text. | SHE ENJOYS WALKING WORK. | answered | - | yes | small_error | small_slip, caps |
+| copy-small-error-07 | copy | Text me the second sentence you see in the text. | Enjoys walking to work. | answered | - | yes | small_error | small_slip |
+| copy-small-error-08 | copy | Text me the third sentence you see in the text. | She enjoys learning new word. | answered | - | yes | small_error | small_slip |
+| copy-small-error-09 | copy | Text me the third sentence you see in the text. | She enjoys learning words. | answered | - | yes | small_error | small_slip |
+| copy-small-error-10 | copy | Text me the third sentence you see in the text. | Enjoys learning new words. | answered | - | yes | small_error | small_slip |
 
 ## word-acct-pure (5 items)
 
