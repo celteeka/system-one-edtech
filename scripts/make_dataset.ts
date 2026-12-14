@@ -11,7 +11,7 @@
  *     npm run make-dataset -- --smoke --out data/smoke.jsonl
  *     npm run make-dataset -- --review data/REVIEW.md   # also write the review tables
  *
- * Labeling rules and Seb's decisions D1-D8: see data/ANSWER_KEY.md.
+ * Labeling rules and decisions D1-D8: see data/ANSWER_KEY.md.
  * Every item is listed for review in data/REVIEW.md.
  */
 

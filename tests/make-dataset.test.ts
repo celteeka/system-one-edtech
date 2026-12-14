@@ -130,7 +130,7 @@ test("no 'correct' own sentence stacks two -ing verbs", () => {
   }
 });
 
-test("agreement slips are small_error per Seb's decision (2026-12-07)", () => {
+test("agreement slips are small_error (decision of 2026-12-07)", () => {
   const items = generate(SEED);
   const slips = items.filter((item) => item.tags.includes("agreement_slip"));
   // exactly the five originally held out, now relabeled
@@ -151,7 +151,7 @@ test("agreement slips are small_error per Seb's decision (2026-12-07)", () => {
   }
   // the pending section is gone from REVIEW.md
   const review = readFileSync("data/REVIEW.md", "utf-8");
-  assert.ok(!review.includes("Pending Seb"));
+  assert.ok(!/pending/i.test(review));
   // the ids live in their group tables like every other item
   for (const item of slips) {
     assert.ok(review.includes(`| ${item.id} |`), `${item.id} in its group table`);
@@ -184,8 +184,7 @@ test("the committed core.jsonl, smoke.jsonl and REVIEW.md are current", () => {
 test("no v1 survey or lesson content survives anywhere active", () => {
   // the v1 dataset was about names, ZIP codes and "I live in <city>" lessons;
   // none of it may appear in the active data, prompts, docs or tests
-  // (archive/v1/ keeps the v1 material and is not scanned; this file holds
-  // the forbidden list itself and is not scanned either)
+  // (this file holds the forbidden list itself and is not scanned)
   const phrases = [
     "what is your name", "what's your name", "where do you live", "i live in",
     "zip", "postal", "94402", "78701", "02134", "02215", "94103", "94 402",

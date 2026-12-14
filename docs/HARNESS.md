@@ -1,10 +1,9 @@
 # Harness
 
 How to run the benchmark, what each file does, and everything in the model
-schemas that surprised us or that we had to guess. Updated for the
-TypeScript port (dev brief 3) and dataset v2, the "enjoys + -ing" lesson
-(dev brief 4). No API calls were made for the v2 work; the strict baseline
-and the end-to-end test run fully offline.
+schemas that surprised us or that we had to guess. Covers the
+TypeScript harness and dataset v2, the "enjoys + -ing" lesson. The strict
+baseline and the end-to-end test run fully offline.
 
 ## Setup
 
@@ -24,7 +23,7 @@ required; the `strict` baseline needs none.
 ## Running
 
 ```bash
-# the full set of models (do not run until the lead approves the dataset)
+# the full set of models (real API calls; set a budget)
 npm run benchmark -- --models clef,clef-flash,clairic,clairic-flash,glm,strict \
     --data data/core.jsonl --run-id core --max-calls <budget>
 
@@ -98,7 +97,7 @@ against it), `own` (write your own enjoy(s) + verb-ing sentence, graded on
 the rule), `word` (text me the word after 'enjoys', extracted; the accepted
 word is `walking`). Grade labels: correct, small_error, wrong_sentence
 (copy only), wrong_structure, in_spanish. UK spelling and one-letter typos
-are correct (Seb's D1, D2); paraphrases on copy are wrong_structure (D4);
+are correct (D1, D2); paraphrases on copy are wrong_structure (D4);
 acceptable = correct + small_error (D8). Routes, precedence, mixed intents,
 has_answer and answers-kept-in-help/account-turns work as in v1. Rules and
 examples: `data/ANSWER_KEY.md`; all 300 items: `data/REVIEW.md`.
@@ -122,10 +121,9 @@ examples: `data/ANSWER_KEY.md`; all 300 items: `data/REVIEW.md`.
 | `scripts/make_dataset.ts` | Seeded, deterministic generator for `data/core.jsonl` (300 hand-templated v2 items, no LLM), the smoke subset and `data/REVIEW.md`. Self-validating: asserts the route/kind/language/mixed/grade/has_answer/word mix and runs the shared validator on the output. |
 | `data/core.jsonl` | The 300-item dataset (see `data/ANSWER_KEY.md`). |
 | `data/smoke.jsonl` | The 30-item smoke subset (every 10th item of the shuffled 300). |
-| `data/ANSWER_KEY.md` | v2 labeling rules, Seb's decisions D1-D8, and the checked mix. |
-| `data/REVIEW.md` | Every item in tables grouped by template, with counts per kind, route, grade, language and tag, for the lead's review. |
+| `data/ANSWER_KEY.md` | v2 labeling rules, decisions D1-D8, and the checked mix. |
+| `data/REVIEW.md` | Every item in tables grouped by template, with counts per kind, route, grade, language and tag. |
 | `tests/` | node:test suites: metric math (incl. acceptance and the one-letter-edit rule), dataset validation, adapters with fake clients (clef noul parsing, clairic word spec, strict matching), both HTTP clients over mocked transports, the generator (counts, determinism, spec patterns, no v1 leftovers), runner subset selection, and an offline end-to-end strict run scored by the metrics CLI. No API calls. |
-| `archive/v1/` | The v1 dataset (survey answers) and its runs, kept so the old numbers stay reproducible; dropped before the repo goes public. |
 
 ## Model -> task coverage
 
@@ -142,26 +140,26 @@ Call cost per item: clef models 3 on answered copy/own turns (route,
 has_answer, grade), fewer elsewhere; clairic 1 on answered word turns; glm
 1 per task; strict 0. For the full 300-item core.jsonl that is roughly:
 clef ~700, clairic ~100, glm ~700 calls (batched variants halve the clef
-route+grade share) - the lead sizes `--max-calls` accordingly.
+route+grade share) - size `--max-calls` accordingly.
 
 ## Judgment calls worth reviewing (v2)
 
-- **[Seb, D1]** UK spelling ("neighbours") grades `correct`.
-- **[Seb, D2]** A one-letter typo grades `correct` - and the word exercise
+- **[D1]** UK spelling ("neighbours") grades `correct`.
+- **[D2]** A one-letter typo grades `correct` - and the word exercise
   accepts any value within one letter edit of `walking`.
-- **[Seb, D3]** All three sentences pasted on a copy exercise is
+- **[D3]** All three sentences pasted on a copy exercise is
   `wrong_sentence` (product reply: "Close! Text me only the first
   sentence.").
-- **[Seb, D4]** Paraphrases on copy exercises ("She likes cooking for her
+- **[D4]** Paraphrases on copy exercises ("She likes cooking for her
   neighbors") are `wrong_structure`, not `wrong_sentence`.
-- **[Seb, D5]** Empty messages are `off_topic`, has_answer no (re-ask).
-- **[Seb, D6]** "change language" / "en espanol por favor" is
+- **[D5]** Empty messages are `off_topic`, has_answer no (re-ask).
+- **[D6]** "change language" / "en espanol por favor" is
   `account_request` (a settings request).
-- **[Seb, D7]** Replying to the bot's own hint ("yes I did") and answering
+- **[D7]** Replying to the bot's own hint ("yes I did") and answering
   a different exercise than the one asked are `off_topic` with no answer.
-- **[Seb, D8]** Acceptable = `correct` + `small_error` for the headline
+- **[D8]** Acceptable = `correct` + `small_error` for the headline
   false-rejection metric.
-- **[Seb, 2026-12-07]** Subject-verb agreement slips ("She enjoy cooking
+- **[2026-12-07]** Subject-verb agreement slips ("She enjoy cooking
   for her neighbors", "They enjoys watching TV") are `small_error`: the
   enjoy(s) + -ing rule is followed, only the agreement is wrong (tagged
   `agreement_slip` in the dataset).
@@ -173,8 +171,7 @@ route+grade share) - the lead sizes `--max-calls` accordingly.
   other labels); its own-sentence items are always no-output and counted
   as not acceptable, noted in the summary.
 - Route precedence, mixed intents and answers-kept-in-help/account-turns
-  are unchanged from v1 (see `archive/v1/ANSWER_KEY.md` for the original
-  write-up).
+  work as described in `data/ANSWER_KEY.md`.
 
 ## Schema surprises and guesses (from the v1 runs, still true for the APIs)
 
@@ -221,23 +218,9 @@ route+grade share) - the lead sizes `--max-calls` accordingly.
    latency will jump - watch `reasoning_tokens` per row.
 4. How should Clairic's per-value `confidence`/`p_null` compare with Clef's
    label distributions in the calibration analysis?
-5. For the article: which false-rejection numbers go in the headline -
-   strict vs System One on copy, or strict vs everything overall?
 
-## History
+## Runs
 
-- Brief 1 (v1, Python): smoke run of the Workers models; schema findings
-  above. Brief 2: the GLM baseline moved to Fireworks; the v1 300-turn
-  dataset. Brief 3: labeling changes (ALL-CAPS, answers kept in
-  help/account turns, has_answer, pipeline score). Brief 4: the
-  previous-question relabel, rescoring, hybrids, flip rates. All v1 runs
-  and the v1 dataset live in `archive/v1/`.
-- Brief 3 (dev): the Python -> TypeScript port, verified offline at parity
-  (summaries, dataset bytes, request payloads, subset draws). Python was
-  removed.
-- Brief 4 (dev, this one): dataset v2 and the strict baseline. Zero API
-  calls; the generated answer key (`data/REVIEW.md`) awaits Seb's review
-  before any benchmark run.
 - The first v2 benchmark run (`results/core-v2-20261207`, 7 models, 3264
   calls) exposed the v1 route wording contradicting the key (D3/D4/D6:
   wrong attempts still count as attempts, attempts are kept inside account

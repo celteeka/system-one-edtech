@@ -2,7 +2,7 @@
 
 Status: generated 2026-12-07 from hand-written templates, seed 20261202, no
 LLM involved. Every item is listed for review in `data/REVIEW.md`. The
-decisions marked D1-D8 are Seb's, taken on the spec draft of 2026-12-07.
+labeling decisions are marked D1-D8 (2026-12-07).
 
 Straight quotes only; no real learner text anywhere.
 
@@ -35,7 +35,7 @@ text shows three sentences:
 - `small_error`: a dropped small word or a singular/plural slip with the
   rule still right: "She enjoys cooking for neighbors" (dropped "her"),
   "She enjoys cooking for her neighbor" (plural slip), "I enjoy reading
-  book". **[Seb, 2026-12-07] agreement slips are small_error** ("She enjoy
+  book". **Agreement slips are small_error (2026-12-07)** ("She enjoy
   cooking for her neighbors", "They enjoys watching TV": the enjoy(s) +
   -ing rule is followed, only the subject-verb agreement is wrong; tagged
   `agreement_slip` in the dataset). Spanglish with the rule right ("She

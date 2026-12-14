@@ -9,7 +9,7 @@ Work in progress. Compares Cloudflare's System One models (Clef for decisions, C
 
 Measures accuracy, calibration, latency, cost and acceptance. Model versions and dates are pinned in the results.
 
-Dataset v2 (2026-12): the "enjoys + -ing" lesson - 300 synthetic turns (150 copy, 75 own, 75 word), plus a 30-item smoke subset. All learner messages come from hand-written templates, seeded (20261202); no LLM and no real learner text. Labeling rules and Seb's decisions D1-D8: `data/ANSWER_KEY.md`; every item is listed for review in `data/REVIEW.md`. The v1 dataset (survey answers) and its runs are archived under `archive/v1/` so the old numbers stay reproducible; they will be dropped before this repo goes public.
+Dataset v2 (2026-12): the "enjoys + -ing" lesson - 300 synthetic turns (150 copy, 75 own, 75 word), plus a 30-item smoke subset. All learner messages come from hand-written templates, seeded (20261202); no LLM and no real learner text. Labeling rules and decisions D1-D8: `data/ANSWER_KEY.md`; every item is listed for review in `data/REVIEW.md`.
 
 ## Setup
 
@@ -54,5 +54,4 @@ src/pyjson.ts       Python-compatible JSON serialization + repr helpers
 scripts/make_dataset.ts   deterministic dataset generator (v2)
 tests/              node:test suites, incl. the offline end-to-end run
 data/               core.jsonl + smoke.jsonl, ANSWER_KEY.md, REVIEW.md
-archive/v1/         the v1 dataset and its runs (kept for reproducibility)
 ```

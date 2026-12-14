@@ -99,10 +99,10 @@ export function levenshtein(a: string, b: string): number {
   return prev[b.length];
 }
 
-/** The acceptable grade labels (Seb's decision D8: the learner got the rule). */
+/** The acceptable grade labels (decision D8: the learner got the rule). */
 export const ACCEPTABLE_GRADES: ReadonlySet<string> = new Set(["correct", "small_error"]);
 
-/** Word-exercise acceptance (Seb's decision D2): the normalized value equals
+/** Word-exercise acceptance (decision D2): the normalized value equals
  * an accepted answer or sits within one letter edit of it. */
 export function wordAcceptable(value: unknown, accepted: string): boolean {
   const norm = normalizeText(value ?? "");
