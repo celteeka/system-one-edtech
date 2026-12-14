@@ -56,9 +56,21 @@ punctuation stripped: "It's WALKING!" -> `walking`, "walkin" -> `walkin`,
 "cooking" -> `cooking`. Null when the reply gives no answer. Correctness
 is computed in code: a value is acceptable iff it equals `walking` (the
 `accepted` field) or is within one letter edit of it (D2). Extraction
-accuracy (exact value match) and acceptance are reported separately.
+accuracy (the value match) applies the same derivation to the model's
+prediction, so "walking!" and "WALKING" both match `walking`; acceptance
+is reported separately.
 
 ## Routes, has_answer, mixed intents
+
+Route definitions v2 (2026-12-07): the first v2 run used v1 wording that
+contradicted D3/D4/D6; definitions rewritten to match the key, labels
+unchanged. Both runs are kept. core-v2-20261207 used the old wording;
+core-v2b-20261207 is the run with the v2 definitions and the one the
+article cites. The wording every model now reads lives in
+`src/definitions.ts` (the single source of truth); the first v2 run's
+rescored summary (`results/core-v2-20261207/summary.rescored.json`)
+changed only the extraction value match, because the run itself used the
+old prompts.
 
 Same rules as v1, unchanged:
 

@@ -7,8 +7,10 @@ import {
   ACCEPTABLE_GRADES,
   accuracy,
   acceptanceMetrics,
+  answerKeyValue,
   classificationMetrics,
   expectedCalibrationError,
+  extractionMetrics,
   flipRates,
   hybridRows,
   levenshtein,
@@ -85,6 +87,39 @@ test("values_match extraction rules", () => {
   assert.ok(valuesMatch("4 567", "4567"));       // digit groups compare digit-wise
   assert.ok(!valuesMatch("one two three", "123")); // words aren't digits
   assert.ok(!valuesMatch("walking", "cooking"));
+});
+
+test("answerKeyValue applies the key's gold_value derivation", () => {
+  assert.equal(answerKeyValue("walking!"), "walking");
+  assert.equal(answerKeyValue("WALKING"), "walking");
+  assert.equal(answerKeyValue("  Walking. "), "walking");
+  assert.equal(answerKeyValue("walking?"), "walking");
+  assert.equal(answerKeyValue("walking"), "walking");
+  // only surrounding punctuation is stripped; inner text is untouched
+  assert.equal(answerKeyValue("it's walking!"), "it's walking");
+  assert.equal(answerKeyValue("walking, i think"), "walking, i think");
+});
+
+test("extraction exact_match is the key's value match", () => {
+  const rows = [
+    makeRow({ task: "extract", gold: "walking", prediction: "walking" }),
+    makeRow({ task: "extract", gold: "walking", prediction: "WALKING" }),
+    makeRow({ task: "extract", gold: "walking", prediction: "walking!" }),
+    makeRow({ task: "extract", gold: "walking", prediction: "Walking." }),
+    makeRow({ task: "extract", gold: "walkin", prediction: "WALKIN" }),
+    makeRow({ task: "extract", gold: null, prediction: null }), // correctly found none
+    makeRow({ task: "extract", gold: "walking", prediction: null }), // missed
+    makeRow({ task: "extract", gold: null, prediction: "walking" }), // hallucinated
+    makeRow({ task: "extract", gold: "walking", prediction: "cooking" }),
+    makeRow({ task: "extract", gold: "walking", prediction: "it's walking!" }), // whole message
+  ];
+  const metrics = extractionMetrics(rows);
+  assert.equal(metrics.n, 10);
+  // 6 of 10 match under the key's derivation (case and surrounding
+  // punctuation ignored; wrong values and whole-message values do not)
+  assert.equal(metrics.exact_match, 6 / 10);
+  // the fuller normalization agrees on this set
+  assert.equal(metrics.normalized_match, 6 / 10);
 });
 
 // --- grade labels and per-label metrics --------------------------------------

@@ -291,6 +291,15 @@ export function classificationMetrics(rows: readonly Row[], labels: readonly str
   };
 }
 
+/** The answer key's gold_value derivation (data/ANSWER_KEY.md): the value
+ * lowercased with surrounding punctuation stripped, so "walking!" matches
+ * "walking" and "WALKING" matches "walking". Route definitions v2
+ * (2026-12-07): applied to both sides of the extraction value match. */
+export function answerKeyValue(value: unknown): string {
+  const text = String(value ?? "").trim().toLowerCase();
+  return text.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
+}
+
 export function extractionMetrics(rows: readonly Row[]): Record<string, unknown> {
   const golds = rows.map((row) => (row.gold ?? null) as Gold);
   const preds = rows.map((row) => (row.prediction ?? null) as Pred);
@@ -299,13 +308,16 @@ export function extractionMetrics(rows: readonly Row[]): Record<string, unknown>
     .filter((row) => row.latency_ms !== null && row.latency_ms !== undefined)
     .map((row) => row.latency_ms as number);
   const n = rows.length || 1;
+  // exact_match is the value match: both sides go through the answer key's
+  // derivation (lowercase, surrounding punctuation stripped), the same rule
+  // the key uses for gold_value
   let exact = 0;
   for (let i = 0; i < golds.length; i++) {
     const pred = preds[i];
     const gold = golds[i];
     if (
       (pred === null && gold === null) ||
-      (pred !== null && gold !== null && String(pred) === String(gold))
+      (pred !== null && gold !== null && answerKeyValue(pred) === answerKeyValue(gold))
     ) {
       exact += 1;
     }

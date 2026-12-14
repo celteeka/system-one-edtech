@@ -16,6 +16,12 @@ import type { Item } from "../dataset.ts";
 import { pyReprList, pyTypeName, stripChars } from "../pyjson.ts";
 import { Adapter, makeTaskResult, type ClientLike, type TaskResult } from "./base.ts";
 import { EXTRACT, GRADE, HAS_ANSWER, HAS_ANSWER_LABELS, LABELS, ROUTE } from "../tasks.ts";
+import {
+  HAS_ANSWER_FRAMING,
+  ROUTE_PRECEDENCE_RULE,
+  hasAnswerLabelLines,
+  routeLabelLines,
+} from "../definitions.ts";
 
 export const FIREWORKS_MODEL_ID = "accounts/fireworks/models/glm-5p3";
 export const WORKERS_MODEL_ID = "@cf/zai-org/glm-5.3";
@@ -36,11 +42,9 @@ Bot question: {bot_question}
 Learner message: {learner_message}
 
 Labels:
-- answered: the learner answers the bot's question, in English or in Spanish
-- confused: the learner is confused, e.g. asks what a word means or says they do not understand
-- needs_help: the learner asks for help or reports that something does not work
-- account_request: the learner asks about progress, certificates, their account or the platform
-- off_topic: the message is unrelated to the bot's question, or answers a different (e.g. an earlier) question
+${routeLabelLines()}
+
+${ROUTE_PRECEDENCE_RULE}
 `;
 
 export const GRADE_INSTRUCTIONS = `Grade the learner's answer to the bot's lesson exercise.
@@ -58,20 +62,15 @@ Labels:
 - in_spanish: answers the question but in Spanish
 `;
 
-export const HAS_ANSWER_INSTRUCTIONS = `Decide whether the learner's message contains an answer to the bot's question.
+export const HAS_ANSWER_INSTRUCTIONS = `Decide whether the learner's message contains an attempt at the current exercise.
 
 Bot question: {bot_question}
 Learner message: {learner_message}
 
-An answer must be to the bot's current question, in English or in Spanish;
-an answer to a different or earlier question does not count. Confusion
-(e.g. asking what a word means), help requests (e.g. reporting that
-something does not work), account or platform requests (progress,
-certificates) and unrelated messages do not count.
+${HAS_ANSWER_FRAMING}
 
 Labels:
-- yes: the message contains an answer to the bot's question
-- no: the message does not contain an answer
+${hasAnswerLabelLines()}
 `;
 
 export const EXTRACT_INSTRUCTIONS = `The bot asked the learner an exercise question in an English course.
